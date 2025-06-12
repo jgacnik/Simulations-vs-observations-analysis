@@ -1,0 +1,2 @@
+This directory is meant for storing the shapefiles and related geospatial files that are used for generatin map plots.
+Other shapefiles than currenlty implemented can be used, with some modification of the original R script "Simulations_vs_observations_analysis.R"

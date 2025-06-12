@@ -1,0 +1,39 @@
+<!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>
+<qgis version="3.40.7-Bratislava">
+  <identifier>https://services5.arcgis.com/lmZ1bd5Ghj0rzbhq/arcgis/rest/services/Meja_TNP/FeatureServer/0</identifier>
+  <parentidentifier></parentidentifier>
+  <language></language>
+  <type>dataset</type>
+  <title>Meja_TNP</title>
+  <abstract>&amp;lt;font size="2"&amp;gt;&amp;lt;a href="https://www.tnp.si/sl/park/obmocje/triglavski-narodni-park/" target="_blank"&amp;gt;Triglavski narodni park&amp;lt;/a&amp;gt; je edini narodni park v Sloveniji. Ime je dobil 
+po Triglavu, ki se v osrčju parka dviguje najvišje (2864 m) in je hkrati
+ tudi najvišji slovenski vrh. Triglavski narodni park se razprostira na 
+severozahodu Slovenije ob meji z Italijo in blizu meje z Avstrijo, na 
+jugovzhodnem delu alpskega masiva. Skoraj popolnoma se prekriva z 
+Vzhodnimi Julijskimi Alpami.  Obsega 840 kvadratnih kilometrov, kar je 
+štiri odstotke površine Slovenije. Spada med najstarejše evropske parke;
+ prvo varovanje sega v leto 1924, ko je bil ustanovljen Alpski varstveni
+ park.&amp;lt;/font&amp;gt;</abstract>
+  <links>
+    <link type="WWW:LINK" url="https://services5.arcgis.com/lmZ1bd5Ghj0rzbhq/arcgis/rest/services/Meja_TNP/FeatureServer/0" format="" name="Source" mimeType="" size="" description=""/>
+  </links>
+  <dates/>
+  <fees></fees>
+  <encoding></encoding>
+  <crs>
+    <spatialrefsys nativeFormat="Wkt">
+      <wkt></wkt>
+      <proj4>+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs</proj4>
+      <srsid>3857</srsid>
+      <srid>3857</srid>
+      <authid>EPSG:3857</authid>
+      <description>WGS 84 / Pseudo-Mercator</description>
+      <projectionacronym>merc</projectionacronym>
+      <ellipsoidacronym>EPSG:7030</ellipsoidacronym>
+      <geographicflag>false</geographicflag>
+    </spatialrefsys>
+  </crs>
+  <extent>
+    <spatial maxx="1570479.55880000069737434" maxz="nan" minz="nan" maxy="5857882.03580000251531601" crs="EPSG:3857" dimensions="2" miny="5810920.1460999995470047" minx="1502290.89200000069104135"/>
+  </extent>
+</qgis>
