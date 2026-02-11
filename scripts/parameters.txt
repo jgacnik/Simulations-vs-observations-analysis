@@ -1,7 +1,7 @@
 PARAMETER			VALUE
-path_scripts			"C:/Users/gacnik/Desktop/Simulations vs observations analysis/components"
+path_scripts			"C:/Users/gacnik/Desktop/Simulations vs observations analysis/scripts"
 path_data			"C:/Users/gacnik/Desktop/data"
-path_figures			"C:/Users/gacnik/Desktop/Simulations vs observations analysis/generated_plots"
+path_figures			"C:/Users/gacnik/Desktop/Simulations vs observations analysis/figures"
 path_polygons_shapefile		"C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/geia(1x1).shp"
 path_rivers_shapefile		"C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/MajorRivers.shp"
 model_filename_1		"BASE_mean_vmrhg2_2010-2020.nc"
@@ -37,17 +37,34 @@ model_filename_51		"merged_WACCM_wethg_2010-2020_regridded.nc"
 model_filename_52		"merged_WACCM_dryhg0_2010-2020_regridded.nc"
 model_filename_53		"merged_WACCM_dryhg2_2010-2020_regridded.nc"
 model_filename_54		"merged_WACCM_dryhgp_2010-2020_regridded.nc"
+model_filename_101		"BASE_OLD_mean_vmrhg2_2010-2020.nc"
+model_filename_102		"BASE_OLD_mean_vmrhgp_2010-2020.nc"
+model_filename_103		"BASE_OLD_std_vmrhg2_2010-2020.nc"
+model_filename_104		"BASE_OLD_std_vmrhgp_2010-2020.nc"
+model_filename_105		"BASE_OLD_std_vmrrm_2010-2020.nc"
+model_filename_112		"BASE_OLD_mean_wethg_2010-2020.nc"
+model_filename_113		"BASE_OLD_std_wethg_2010-2020.nc"
+model_filename_114		"BASE_OLD_mean_vmrhg0_2010-2020.nc"
+model_filename_115		"BASE_OLD_std_vmrhg0_2010-2020.nc"
+model_filename_116		"BASE_OLD_mean_dryhg0_2010-2020.nc"
+model_filename_117		"BASE_OLD_mean_dryhg2_2010-2020.nc"
+model_filename_118		"BASE_OLD_mean_dryhgp_2010-2020.nc"
 measurements_filename_1		"AMNet_monthly_summary_all_2.csv"
 measurements_filename_2		"GEM_data.csv"
 measurements_filename_3		"Global_WetDep_sites.xlsx"
 years_filename			"AMNet_year_filtered.csv"
 matched_filename		"Observations_matched_sites.csv"
+figure_filename			"GOM_conc_corrected_2010to2020"
 figure_type			png
 dpi_set				300
 custom_breaks_GEM		0,1.1,1.2,1.3,1.4,1.5,1.6,2.2,1e6
-custom_breaks_RM		0,5,10,15,20,30,50,70,1e6
+custom_breaks_RM		0,1,2,3,5,10,15,20,1e6
 custom_breaks_wetdep		0,3,5,7,10,15,20,30,1e6
 custom_breaks_totdep		0,5,10,15,30,40,60,100,1e6
+custom_breaks_GEM_DIFFERENCE		-1000,0,0.05,0.1,0.15,0.2,0.25,0.3,1e6
+custom_breaks_RM_DIFFERENCE		-1000,0,0.5,1,2.5,5,7.5,10,1e6
+custom_breaks_wetdep_DIFFERENCE		-1000,0,0.2,0.6,1,1.5,2,3,1e6
+custom_breaks_totdep_DIFFERENCE	-1000,0,0.5,1,1.5,2,5,10,1e6
 unit_equation			8832793013344000
 map_set				coastline
 palette_map			#bbcafe,#61b1fe,#007ff9,#00ff00,#ffff00,#ffbf00,#ff0000,#820000

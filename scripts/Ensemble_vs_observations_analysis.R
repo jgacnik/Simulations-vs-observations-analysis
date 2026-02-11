@@ -45,6 +45,8 @@ measurements_filename_2 <- params$measurements_filename_2
 measurements_filename_3 <- params$measurements_filename_3
 years_filename <- params$years_filename
 matched_filename <- params$matched_filename
+figure_filename <- params$figure_filename
+figure_type <- params$figure_type
 dpi_set <- as.numeric(params$dpi_set)
 map_set <- parse_vector(params$map_set)
 unit_equation <- as.numeric(params$unit_equation)
@@ -57,6 +59,10 @@ custom_breaks_GEM <- parse_vector(params$custom_breaks_GEM, type = "numeric")
 custom_breaks_RM <- parse_vector(params$custom_breaks_RM, type = "numeric")
 custom_breaks_wetdep <- parse_vector(params$custom_breaks_wetdep, type = "numeric")
 custom_breaks_totdep <- parse_vector(params$custom_breaks_totdep, type = "numeric")
+custom_breaks_GEM_DIFFERENCE <- parse_vector(params$custom_breaks_GEM_DIFFERENCE, type = "numeric")
+custom_breaks_RM_DIFFERENCE <- parse_vector(params$custom_breaks_RM_DIFFERENCE, type = "numeric")
+custom_breaks_wetdep_DIFFERENCE <- parse_vector(params$custom_breaks_wetdep_DIFFERENCE, type = "numeric")
+custom_breaks_totdep_DIFFERENCE <- parse_vector(params$custom_breaks_totdep_DIFFERENCE, type = "numeric")
 for (key in model_keys) {
   id <- sub("model_filename_", "", key)
   assign(paste0("path_model_", id), file.path(path_data, params[[key]]))
@@ -73,9 +79,13 @@ path_figure <- file.path(path_figures, paste(figure_filename,".",figure_type, se
 ####################################################################
 # Define model IDs and corresponding output variable names
 model_ids_ensemble <- c(1, 2, 3, 4, 5, 12:18)
+model_ids_ensemble_old <- c(101, 102, 103, 104, 105, 112:118)
 var_names_ensemble <- c("GOM_raw", "PBM_raw", "GOM_std", "PBM_std", "RM_std",
                "WetDep_mean", "WetDep_std", "GEM_mean", "GEM_std",
                "dryhg0_mean", "dryhg2_mean", "dryhgp_mean")
+var_names_ensemble_old <- c("GOM_raw_old", "PBM_raw_old", "GOM_std_old", "PBM_std_old", "RM_std_old",
+                        "WetDep_mean_old", "WetDep_std_old", "GEM_mean_old", "GEM_std_old",
+                        "dryhg0_mean_old", "dryhg2_mean_old", "dryhgp_mean_old")
 
 # Open NetCDF files and extract the second variable in each
 model_data_list_ensemble <- list()
@@ -96,19 +106,120 @@ for (i in seq_along(model_ids_ensemble)) {
   nc_close(nc)
 }
 
+# OLD, Open NetCDF files and extract the second variable in each
+model_data_list_ensemble_old <- list()
+for (i in seq_along(model_ids_ensemble_old)) {
+  id <- model_ids_ensemble_old[i]
+  varname <- var_names_ensemble_old[i]
+  path <- get(paste0("path_model_", id))
+  nc <- nc_open(filename = path)
+  
+  if (id == 1) {
+    lon <- ncvar_get(nc, "lon")
+    lat <- ncvar_get(nc, "lat")
+    time <- ncvar_get(nc, "time")
+  }
+  
+  model_data_list_ensemble_old[[varname]] <- ncvar_get(nc, names(nc$var[2]),
+                                                   start = c(1, 1, 1), count = c(-1, -1, -1))
+  nc_close(nc)
+}
+
+
 # Extract individual variables from the list
 list2env(model_data_list_ensemble, envir = .GlobalEnv)
+list2env(model_data_list_ensemble_old, envir = .GlobalEnv)
 
 # Derived calculations
 dryhg_mean <- dryhg0_mean + dryhg2_mean + dryhgp_mean
+dryhg_mean_old <- dryhg0_mean_old + dryhg2_mean_old + dryhgp_mean_old
 TotDep_mean <- WetDep_mean + dryhg_mean
+TotDep_mean_old <- WetDep_mean_old + dryhg_mean_old
 
 ####################################################################
 # OBSERVATIONS FILES #
 ####################################################################
 observations <- read.csv(file = path_measurements_rm) %>%
-  filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument", "Mauna Loa"))) %>% # MAUNA LOA TAKEN OUT DUE TO ABNORMALLY HIGH VALUES - ELEVATED SITE
+  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument", "Mauna Loa"))) %>% # MAUNA LOA TAKEN OUT DUE TO ABNORMALLY HIGH VALUES - ELEVATED SITE
   rename(lon = Longitude, lat = Latitude, time = month)
+
+anova_result <- aov(GOM_underestimation_factor ~ Site_class, data = observations %>% mutate(Site_class = case_when(
+  SiteName == "Mauna Loa" ~ "H",
+  SiteName == "Japan - Cape Hedo" ~ "R",
+  SiteName == "Japan - Oga" ~ "R",
+  SiteName == "Alert" ~ "I",
+  SiteID == "DE0002R" ~ "R",
+  SiteID == "GB0048R" ~ "R",
+  TRUE ~ Site_class
+)))
+
+observations_per_sitetype_stats <- read.csv(file = path_measurements_rm) %>% 
+  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument"))) %>% # Filter out where 2 instruments
+  mutate(Site_class = case_when(
+    SiteName == "Mauna Loa" ~ "H",
+    SiteName == "Japan - Cape Hedo" ~ "R",
+    SiteName == "Japan - Oga" ~ "R",
+    SiteName == "Alert" ~ "I",
+    SiteID == "DE0002R" ~ "R",
+    SiteID == "GB0048R" ~ "R",
+    TRUE ~ Site_class
+  )) %>% 
+  #mutate(Site_class = case_when(
+  #  Site_class == "R" | Site_class == "I" ~ "R/I",
+  #  TRUE ~ Site_class
+  #)) %>% 
+  group_by(Site_class) %>% 
+  summarise(n_observations = length(unique(SiteName)),
+            median_bias_factor = median(GOM_underestimation_factor, na.rm = TRUE),
+            Q1_bias_factor = quantile(GOM_underestimation_factor, 0.25, na.rm = TRUE),
+            Q3_bias_factor = quantile(GOM_underestimation_factor, 0.75, na.rm = TRUE),
+            median_GOM = median(mean_GOM, na.rm = TRUE),
+            Q1_GOM = quantile(mean_GOM, 0.25, na.rm = TRUE),
+            Q3_GOM = quantile(mean_GOM, 0.75, na.rm = TRUE),
+            median_GOM_corrected = median(mean_GOM_corrected, na.rm = TRUE),
+            Q1_GOM_corrected = quantile(mean_GOM_corrected, 0.25, na.rm = TRUE),
+            Q3_GOM_corrected = quantile(mean_GOM_corrected, 0.75, na.rm = TRUE))
+
+observations_per_site_stats <- read.csv(file = path_measurements_rm) %>% 
+  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument"))) %>% # Filter out where 2 instruments
+  mutate(Site_class = case_when(
+    SiteName == "Mauna Loa" ~ "H",
+    SiteName == "Japan - Cape Hedo" ~ "R",
+    SiteName == "Japan - Oga" ~ "R",
+    SiteName == "Alert" ~ "I",
+    SiteID == "DE0002R" ~ "R",
+    SiteID == "GB0048R" ~ "R",
+    TRUE ~ Site_class
+  )) %>% 
+  mutate(Site_class = case_when(
+    Site_class == "R"  ~ "Rural",
+    Site_class == "U"  ~ "Urban",
+    Site_class == "S" ~ "Suburban",
+    Site_class == "H" ~ "High-altitude",
+    Site_class == "I" ~ "Isolated",
+    TRUE ~ Site_class
+  )) %>% 
+  mutate(Region = case_when(
+    SiteName == "Auchencorth Moss" | SiteName == "Waldhof" ~ "Europe",
+    SiteName == "Japan - Cape Hedo" | SiteName == "Japan - Oga" ~ "East Asia",
+    TRUE ~ "North America"
+  )) %>% 
+  group_by(SiteName) %>% 
+  summarise(Site_class = unique(Site_class),
+            Region = unique(Region),
+            n_observations = length(SiteName),
+            median_bias_factor = median(GOM_underestimation_factor, na.rm = TRUE),
+            Q1_bias_factor = quantile(GOM_underestimation_factor, 0.25, na.rm = TRUE),
+            Q3_bias_factor = quantile(GOM_underestimation_factor, 0.75, na.rm = TRUE),
+            median_GOM = median(mean_GOM, na.rm = TRUE),
+            Q1_GOM = quantile(mean_GOM, 0.25, na.rm = TRUE),
+            Q3_GOM = quantile(mean_GOM, 0.75, na.rm = TRUE),
+            median_GOM_corrected = median(mean_GOM_corrected, na.rm = TRUE),
+            Q1_GOM_corrected = quantile(mean_GOM_corrected, 0.25, na.rm = TRUE),
+            Q3_GOM_corrected = quantile(mean_GOM_corrected, 0.75, na.rm = TRUE))
+
+#write.csv(observations_per_sitetype_stats, file = "Supplemental_table_sitetype_stats.csv", row.names = FALSE)
+#write.csv(observations_per_site_stats, file = "Supplemental_table_site_stats.csv", row.names = FALSE)
 
 observations_GEM <- read.csv(file = path_measurements_hg0) %>%
   rename(lon = Longitude,
@@ -123,7 +234,7 @@ observations_GEM <- read.csv(file = path_measurements_hg0) %>%
     Site == "Oga" ~ "Oga",
     TRUE ~ SiteID
   )) %>%
-  filter(Site != "RochesterB") # Filter out the "B" instrument at the Rochester site
+  dplyr::filter(Site != "RochesterB") # Filter out the "B" instrument at the Rochester site
 
 # Note that the observations for WetDep have a yearly resolution
 observations_WetDep <- read_excel(path = path_measurements_wethg) %>%
@@ -161,6 +272,17 @@ simulated_WetDep_std <- WetDep_std  # UNIT TRANSFORMATION LATER
 simulated_GEM_mean <- GEM_mean * unit_equation / 1000
 simulated_GEM_std <- GEM_std * unit_equation / 1000
 
+simulated_GOM_mean_old <- (GOM_raw_old) * unit_equation
+simulated_GOM_std_old <- (GOM_std_old) * unit_equation
+simulated_PBM_mean_old <- (PBM_raw_old) * unit_equation
+simulated_PBM_std_old <- (PBM_std_old) * unit_equation
+simulated_RM_mean_old <- (GOM_raw_old + PBM_raw_old) * unit_equation
+simulated_RM_std_old <- (RM_std_old) * unit_equation
+simulated_WetDep_mean_old <- WetDep_mean_old  # UNIT TRANSFORMATION LATER
+simulated_WetDep_std_old <- WetDep_std_old  # UNIT TRANSFORMATION LATER
+simulated_GEM_mean_old <- GEM_mean_old * unit_equation / 1000
+simulated_GEM_std_old <- GEM_std_old * unit_equation / 1000
+
 # Make a dataframe from lon, lat, and pollutant array
 simulated_GOM_mean_df <- expand_simulation(as.vector(simulated_GOM_mean), lon, lat, time)
 simulated_GOM_std_df <- expand_simulation(as.vector(simulated_GOM_std), lon, lat, time)
@@ -172,6 +294,17 @@ simulated_WetDep_mean_df <- expand_simulation(as.vector(simulated_WetDep_mean), 
 simulated_WetDep_std_df <- expand_simulation(as.vector(simulated_WetDep_std), lon, lat, time)
 simulated_GEM_mean_df <- expand_simulation(as.vector(simulated_GEM_mean), lon, lat, time)
 simulated_GEM_std_df <- expand_simulation(as.vector(simulated_GEM_std), lon, lat, time)
+
+simulated_GOM_mean_df_old <- expand_simulation(as.vector(simulated_GOM_mean_old), lon, lat, time)
+simulated_GOM_std_df_old <- expand_simulation(as.vector(simulated_GOM_std_old), lon, lat, time)
+simulated_PBM_mean_df_old <- expand_simulation(as.vector(simulated_PBM_mean_old), lon, lat, time)
+simulated_PBM_std_df_old <- expand_simulation(as.vector(simulated_PBM_std_old), lon, lat, time)
+simulated_RM_mean_df_old <- expand_simulation(as.vector(simulated_RM_mean_old), lon, lat, time)
+simulated_RM_std_df_old <- expand_simulation(as.vector(simulated_RM_std_old), lon, lat, time)
+simulated_WetDep_mean_df_old <- expand_simulation(as.vector(simulated_WetDep_mean_old), lon, lat, time)
+simulated_WetDep_std_df_old <- expand_simulation(as.vector(simulated_WetDep_std_old), lon, lat, time)
+simulated_GEM_mean_df_old <- expand_simulation(as.vector(simulated_GEM_mean_old), lon, lat, time)
+simulated_GEM_std_df_old <- expand_simulation(as.vector(simulated_GEM_std_old), lon, lat, time)
 
 # Merge simulated mean with simulated std.
 # Again a bit different for WetDep since the data needs to be in yearly format to match yearly observations
@@ -185,6 +318,17 @@ simulations_WetDep <- left_join(simulated_WetDep_mean_df, simulated_WetDep_std_d
             simulated_std = mean(simulated_std, na.rm = TRUE) * 3.1536e16, .groups = 'drop') %>%
   mutate(time = as.Date(paste(Year, "01", "01", sep = "-")))
 simulations_GEM <- left_join(simulated_GEM_mean_df, simulated_GEM_std_df)
+
+simulations_GOM_old <- left_join(simulated_GOM_mean_df_old, simulated_GOM_std_df_old)
+simulations_PBM_old <- left_join(simulated_PBM_mean_df_old, simulated_PBM_std_df_old)
+simulations_RM_old <- left_join(simulated_RM_mean_df_old, simulated_RM_std_df_old)
+simulations_WetDep_old <- left_join(simulated_WetDep_mean_df_old, simulated_WetDep_std_df_old) %>%  # !!!This step can take a minute or two!!!
+  mutate(Year = year(time)) %>%
+  group_by(lon, lat, Year) %>%
+  summarise(simulated_mean = mean(simulated_mean, na.rm = TRUE) * 3.1536e16,
+            simulated_std = mean(simulated_std, na.rm = TRUE) * 3.1536e16, .groups = 'drop') %>%
+  mutate(time = as.Date(paste(Year, "01", "01", sep = "-")))
+simulations_GEM_old <- left_join(simulated_GEM_mean_df_old, simulated_GEM_std_df_old)
 
 # Match model to observations. !!! CAN TAKE A FEW MINUTES!!!
 GOM_observations_matched <- match_model_to_obs(simulations_GOM, observations, "GOM", include_std = TRUE)
@@ -204,7 +348,7 @@ WetDep_observations_matched <- bind_rows(WetDep_observations_matched) %>%
   rename(mean_WetDep = Obs)
 GEM_observations_matched <- bind_rows(GEM_observations_matched) %>%
   mutate(time = as.Date(time)) %>%
-  filter(!is.na(GEM)) %>%
+  dplyr::filter(!is.na(GEM)) %>%
   rename(mean_GEM = GEM)
 
 ###################################################################
@@ -236,6 +380,7 @@ full_results <- GOM_observations_matched %>%
   mutate(Site_class = case_when(
     SiteID == "Hedo" ~ "R",
     SiteID == "Oga" ~ "R",
+    SiteName == "Alert" ~ "I",
     SiteID == "DE0002R" ~ "R",
     SiteID == "GB0048R" ~ "R",
     TRUE ~ Site_class
@@ -311,6 +456,7 @@ full_results_2 <- date_site_grid %>%
   mutate(Site_class = case_when(
     SiteID == "Hedo" ~ "R",
     SiteID == "Oga" ~ "R",
+    SiteName == "Alert" ~"I",
     SiteID == "DE0002R" ~ "R",
     SiteID == "GB0048R" ~ "R",
     TRUE ~ Site_class
@@ -334,7 +480,7 @@ full_results_yearly_summary <- full_results %>%
     Site_class == "R" ~ "Rural/isolated",
     TRUE ~ Site_class),
     year = year(time)) %>%
-  filter(Site_class != "Urban" & SiteID != "HI00") %>% # TAKE CARE OF THIS FILTER. 
+  dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>% # TAKE CARE OF THIS FILTER. 
   group_by(SiteID, SiteName, Site_class, lon, lat, year, pollutant) %>%
   summarise(
     observed_mean = mean(`observed mean`, na.rm = TRUE),
@@ -355,7 +501,7 @@ full_results_yearly_summary <- full_results %>%
     pollutant == "RM" ~ "RM original",
     TRUE ~ pollutant
   )) %>%
-  filter(species != "PBM")
+  dplyr::filter(species != "PBM")
 
 full_results_summary <- full_results %>%
   #filter(SiteName != "Birmingham" & SiteName != "Salt Lake City") %>%
@@ -366,7 +512,7 @@ full_results_summary <- full_results %>%
     Site_class == "R" ~ "Rural/isolated",
     TRUE ~ Site_class
   )) %>%
-  filter(Site_class != "Urban" & SiteID != "HI00") %>% # TAKE CARE OF THIS FILTER
+  dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>% # TAKE CARE OF THIS FILTER
   group_by(pollutant) %>%
   mutate(mean_bias = ((mean(`simulated mean`, na.rm = TRUE) - mean(`observed mean`, na.rm = TRUE))/mean(`observed mean`, na.rm = TRUE))*100,
          pearson_corr = cor(`observed mean`, `simulated mean`, method = "pearson", use = "complete.obs"),
@@ -393,7 +539,7 @@ full_results_summary <- full_results %>%
     pollutant == "RM" ~ "RM original",
     TRUE ~ pollutant
   )) %>%
-  filter(species != "PBM")
+  dplyr::filter(species != "PBM")
 
 
 yearly_for_filter <- read.csv(file = path_years)
@@ -404,7 +550,7 @@ yearly_filtered_results <- full_results %>%
          month = month(time)) %>%
   group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
   summarise(n_months = n_distinct(month), .groups = "drop") %>%
-  filter(n_months >= 6 | SiteID == "GB0048R") %>% # TAKE CARE OF THIS FILTER. Here is the number of months with available measurements >=6 filter, EXCEPT FOR EMEP GB SITE
+  dplyr::filter(n_months >= 6 | SiteID == "GB0048R") %>% # TAKE CARE OF THIS FILTER. Here is the number of months with available measurements >=6 filter, EXCEPT FOR EMEP GB SITE
   ungroup() %>%
   dplyr::select(-n_months) %>%
   inner_join(
@@ -427,7 +573,7 @@ yearly_filtered_results <- full_results %>%
                values_to = "value") %>%
   pivot_wider(names_from = "measure", values_from = "value") %>%
   mutate(year = as.numeric(as.character(year))) %>%
-  filter(pollutant != "PBM") %>% 
+  dplyr::filter(pollutant != "PBM") %>% 
   mutate(species = "") %>%
   mutate(species = case_when(
     grepl("GOM", pollutant) ~ "GOM",
@@ -437,7 +583,7 @@ yearly_filtered_results <- full_results %>%
     TRUE ~ species
   )) %>%
   mutate(pollutant = paste(pollutant, type)) %>%
-  filter(!grepl("corrected simulated", pollutant)) %>%
+  dplyr::filter(!grepl("corrected simulated", pollutant)) %>%
   mutate(pollutant = case_when(
     grepl("GOM original simulated", pollutant) ~ "GOM simulated",
     grepl("RM original simulated", pollutant) ~ "RM simulated",
@@ -455,6 +601,7 @@ yearly_filtered_results <- full_results %>%
     TRUE ~ paste0(SiteName, " (N. America)")
   )) %>%
   mutate(SiteName = factor(SiteName, levels = c(
+    "Alert (N. America)",
     "Birmingham (N. America)",
     "Grand Bay NERR (N. America)",
     "Penascola (N. America)",
@@ -498,7 +645,7 @@ yearly_filtered_results_variables_2 <- full_results_2 %>%
          month = month(time)) %>%
   group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
   summarise(n_months = n_distinct(month[!is.na(`observed mean`)]), .groups = "drop") %>%
-  filter(n_months >= 6 | SiteID == "GB0048R") %>% # TAKE CARE OF THIS FILTER. Here is the number of months with available measurements >=6 filter, EXCEPT FOR EMEP GB SITE
+  dplyr::filter(n_months >= 6 | SiteID == "GB0048R") %>% # TAKE CARE OF THIS FILTER. Here is the number of months with available measurements >=6 filter, EXCEPT FOR EMEP GB SITE
   ungroup() %>%
   dplyr::select(-n_months) %>%
   inner_join(
@@ -521,7 +668,7 @@ yearly_filtered_results_variables_2 <- full_results_2 %>%
                values_to = "value") %>%
   pivot_wider(names_from = "measure", values_from = "value") %>%
   mutate(year = as.numeric(as.character(year))) %>%
-  filter(pollutant != "PBM") %>% 
+  dplyr::filter(pollutant != "PBM") %>% 
   mutate(species = "") %>%
   mutate(species = case_when(
     grepl("GOM", pollutant) ~ "GOM",
@@ -531,7 +678,7 @@ yearly_filtered_results_variables_2 <- full_results_2 %>%
     TRUE ~ species
   )) %>%
   mutate(pollutant = paste(pollutant, type)) %>%
-  filter(!grepl("corrected simulated", pollutant)) %>%
+  dplyr::filter(!grepl("corrected simulated", pollutant)) %>%
   mutate(pollutant = case_when(
     grepl("GOM original simulated", pollutant) ~ "GOM simulated",
     grepl("RM original simulated", pollutant) ~ "RM simulated",
@@ -549,6 +696,7 @@ yearly_filtered_results_variables_2 <- full_results_2 %>%
     TRUE ~ paste0(SiteName, " (N. America)")
   )) %>%
   mutate(SiteName = factor(SiteName, levels = c(
+    "Alert (N. America)",
     "Birmingham (N. America)",
     "Grand Bay NERR (N. America)",
     "Penascola (N. America)",
@@ -583,12 +731,12 @@ yearly_filtered_results_variables_2 <- full_results_2 %>%
     "WetDep observed"
   ))) 
 
-period_filtered_results <- filter(full_results, !(pollutant %in% c("GEM", "WetDep")) & SiteID != "HI00") %>%
+period_filtered_results <- dplyr::filter(full_results, !(pollutant %in% c("GEM", "WetDep")) & SiteID != "HI00") %>%
   mutate(year = year(time),
          month = month(time)) %>%
   group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
   summarise(n_months = n_distinct(month), .groups = "drop") %>%
-  filter(n_months >= 6 | SiteID == "GB0048R") %>% # TAKE CARE OF THIS FILTER. Here is the number of months with available measurements >=6 filter, EXCEPT FOR EMEP GB SITE
+  dplyr::filter(n_months >= 6 | SiteID == "GB0048R") %>% # TAKE CARE OF THIS FILTER. Here is the number of months with available measurements >=6 filter, EXCEPT FOR EMEP GB SITE
   ungroup() %>%
   dplyr::select(-n_months) %>%
   inner_join(
@@ -610,7 +758,7 @@ period_filtered_results <- filter(full_results, !(pollutant %in% c("GEM", "WetDe
                names_sep = "_",
                values_to = "value") %>%
   pivot_wider(names_from = "measure", values_from = "value") %>%
-  filter(pollutant != "PBM") %>% 
+  dplyr::filter(pollutant != "PBM") %>% 
   mutate(species = "") %>%
   mutate(species = case_when(
     grepl("GOM", pollutant) ~ "GOM",
@@ -618,7 +766,7 @@ period_filtered_results <- filter(full_results, !(pollutant %in% c("GEM", "WetDe
     TRUE ~ species
   )) %>%
   mutate(pollutant = paste(pollutant, type)) %>%
-  filter(!grepl("corrected simulated", pollutant)) %>%
+  dplyr::filter(!grepl("corrected simulated", pollutant)) %>%
   mutate(pollutant = case_when(
     grepl("GOM original simulated", pollutant) ~ "GOM simulated",
     grepl("RM original simulated", pollutant) ~ "RM simulated",
@@ -638,6 +786,7 @@ period_filtered_results <- filter(full_results, !(pollutant %in% c("GEM", "WetDe
     SiteName == "Auchencorth Moss" ~ "Europe",
     TRUE ~ "N. America")) %>%
   mutate(SiteName = factor(SiteName, levels = c(
+    "Alert",
     "Antelope Island",
     "Brigantine",
     "Bronx",
@@ -690,14 +839,14 @@ period_filtered_results <- filter(full_results, !(pollutant %in% c("GEM", "WetDe
   mutate(x_position = NA) %>%
   mutate(x_position = case_when(
     continent == "N. America" ~ 11,
-    continent == "Europe" ~ 21,
-    continent == "E. Asia" ~ 23,
+    continent == "Europe" ~ 21.5,
+    continent == "E. Asia" ~ 24,
     TRUE ~ x_position
   ))
 
 annotation_df <- period_filtered_results %>%
   group_by(species) %>%
-  summarise(y_position = ((min(mean) + max(mean))/1.8)) %>%
+  summarise(y_position = ((min(mean) + max(mean))/1.5)) %>%
   ungroup()
 
 background_df <- period_filtered_results %>%
@@ -724,7 +873,7 @@ full_results_excel <- full_results %>%
          mean_observed = mean(`observed mean`),
          median_simulated = median(`simulated mean`),
          median_observed = median(`observed mean`)) %>%
-  filter(pollutant != "PBM")
+  dplyr::filter(pollutant != "PBM")
 
 # write.csv(full_results_excel, "results.csv", row.names = FALSE)
 
@@ -733,7 +882,7 @@ full_results_excel <- full_results %>%
 ###################################################################
 # BIAS PLOTS
 # Plot yearly means and biases
-p1 <- ggplot(data = filter(full_results_yearly_summary, pollutant %in% c("GOM original", "GOM corrected", "RM original", "RM corrected") & SiteID != "HI00")) +
+p1 <- ggplot(data = dplyr::filter(full_results_yearly_summary, pollutant %in% c("GOM original", "GOM corrected", "RM original", "RM corrected") & SiteID != "HI00")) +
   geom_abline(slope = 1, intercept = 0) +
   geom_abline(slope = 5, intercept = 0, linetype = 3) +
   geom_abline(slope = 0.2, intercept = 0, linetype = 3) +
@@ -766,12 +915,12 @@ p1 <- ggplot(data = filter(full_results_yearly_summary, pollutant %in% c("GOM or
 
 p1
 
-png(paste0(path_figures, "/yearly_mean_biases_RM.png"), width = 150, height = 130, units = "mm", res = dpi_set)
+png(paste0(path_figures, "/yearly_mean_biases_RM_NEW.png"), width = 150, height = 130, units = "mm", res = dpi_set)
 print(p1)
 dev.off()
 
 # Plot whole period means and biases
-p2 <- ggplot(data = filter(full_results_summary, pollutant %in% c("GOM original", "GOM corrected", "RM original", "RM corrected") & SiteID != "HI00")) +
+p2 <- ggplot(data = dplyr::filter(full_results_summary, pollutant %in% c("GOM original", "GOM corrected", "RM original", "RM corrected") & SiteID != "HI00")) +
   geom_abline(slope = 1, intercept = 0) +
   geom_abline(slope = 5, intercept = 0, linetype = 3) +
   geom_abline(slope = 0.2, intercept = 0, linetype = 3) +
@@ -806,15 +955,15 @@ p2 <- ggplot(data = filter(full_results_summary, pollutant %in% c("GOM original"
 
 p2
 
-png(paste0(path_figures, "/whole_period_biases_RM.png"), width = 150, height = 130, units = "mm", res = dpi_set)
+png(paste0(path_figures, "/whole_period_biases_RM_NEW.png"), width = 150, height = 130, units = "mm", res = dpi_set)
 print(p2)
 dev.off()
 
 # Time trend
 # GOM
-p3 <- ggplot(data = filter(yearly_filtered_results, species == "GOM")) +
+p3 <- ggplot(data = dplyr::filter(yearly_filtered_results, species == "GOM")) +
   geom_line(aes(x = year, y = mean, group = interaction(SiteName, pollutant, type), colour = pollutant)) +
-  geom_ribbon(data = filter(yearly_filtered_results, type == "simulated" & grepl("GOM", pollutant)), aes(x = year, y = mean, ymin = mean - std, ymax = mean + std), alpha = 0.15) +
+  geom_ribbon(data = dplyr::filter(yearly_filtered_results, type == "simulated" & grepl("GOM", pollutant)), aes(x = year, y = mean, ymin = mean - std, ymax = mean + std), alpha = 0.15) +
   scale_color_manual(values = palette_timetrend_RM) +
   scale_x_continuous(breaks = 2010:2020) +
   facet_wrap(~ SiteName, scales = "free_y", nrow = 5) +
@@ -843,9 +992,9 @@ print(p3)
 dev.off()
 
 # RM
-p4 <- ggplot(data = filter(yearly_filtered_results, species == "RM")) +
+p4 <- ggplot(data = dplyr::filter(yearly_filtered_results, species == "RM")) +
   geom_line(aes(x = year, y = mean, group = interaction(SiteName, pollutant, type), colour = pollutant)) +
-  geom_ribbon(data = filter(yearly_filtered_results, type == "simulated" & grepl("RM", pollutant)), aes(x = year, y = mean, ymin = mean - std, ymax = mean + std), alpha = 0.15) +
+  geom_ribbon(data = dplyr::filter(yearly_filtered_results, type == "simulated" & grepl("RM", pollutant)), aes(x = year, y = mean, ymin = mean - std, ymax = mean + std), alpha = 0.15) +
   scale_color_manual(values = palette_timetrend_RM) +
   scale_x_continuous(breaks = 2010:2020) +
   facet_wrap(~ SiteName, scales = "free_y", ncol = 4) +
@@ -879,35 +1028,36 @@ p5 <- ggplot() +
   geom_rect(data = data.frame(x = 1), xmin = 0, xmax = 20.5, ymin = -Inf, ymax = +Inf, fill = "blue", alpha = 0.1, inherit.aes = FALSE) +
   geom_rect(data = data.frame(x = 1), xmin = 20.5, xmax = 22.5, ymin = -Inf, ymax = +Inf, fill = "red", alpha = 0.1, inherit.aes = FALSE) +
   geom_rect(data = data.frame(x = 1), xmin = 22.5, xmax = +Inf, ymin = -Inf, ymax = +Inf, fill = "yellow", alpha = 0.1, inherit.aes = FALSE) +
-  geom_col(data = filter(period_filtered_results, type == "simulated"), aes(x = SiteName, y = mean), width = 0.7) +
-  geom_errorbar(data = filter(period_filtered_results, type == "simulated"), aes(x = SiteName, ymin = mean - std, ymax = mean + std), width = 0.6) +
-  geom_point(data = filter(period_filtered_results, type == "observed"), aes(SiteName, y = mean, color = is.corrected, shape = Site_class), size = 2) +
+  geom_col(data = dplyr::filter(period_filtered_results, type == "simulated"), aes(x = SiteName, y = mean), width = 0.7) +
+  geom_errorbar(data = dplyr::filter(period_filtered_results, type == "simulated"), aes(x = SiteName, ymin = mean - std, ymax = mean + std), width = 0.6) +
+  geom_point(data = dplyr::filter(period_filtered_results, type == "observed"), aes(SiteName, y = mean, color = is.corrected, shape = Site_class), size = 1.5) +
   geom_vline(xintercept = 20.5) +
   geom_vline(xintercept = 22.5) +
-  geom_text(data = filter(period_filtered_results), aes(x = x_position, y = y_position, label = continent), angle = 90, check_overlap = TRUE) + 
+  geom_text(data = dplyr::filter(period_filtered_results), aes(x = x_position, y = y_position, label = continent),
+            angle = 90, size = 2.5, check_overlap = TRUE) + 
   scale_color_manual(values = c("#2c7fb8", "#d95f0e")) +
   facet_wrap(~ species, scales = "free_y", nrow = 2) +
   labs(y = expression("Concentration [pg m"^"\u22123"*"]")) +
-  theme(strip.text = element_text(size = 10, face = "bold"),
+  theme(strip.text = element_text(size = 7, face = "bold", margin = margin(0.5, 0.5, 0.5, 0.5, "mm")),
         panel.grid.minor.x = element_blank(),
         panel.grid.minor.y = element_blank(),
-        axis.text.x = element_text(angle = 60, size = 8, hjust = 1),
+        axis.text.x = element_text(angle = 60, size = 7, hjust = 1),
         axis.text.y = element_text(size = 7),
         axis.title.x = element_blank(),
-        axis.title.y = element_text(size = 9),
+        axis.title.y = element_text(size = 8),
         legend.key = element_blank(),
         legend.key.size = unit(0.5, units = "cm"), 
-        legend.key.spacing.x = unit(0.7, "cm"),
-        legend.spacing = unit(2, "cm"),
+        legend.key.spacing.x = unit(0.3, "cm"),
+        legend.spacing = unit(1.3, "cm"),
         legend.title = element_blank(),
-        legend.text = element_text(size = 8, colour = "black", margin = margin(l = 0, unit = "cm")),
+        legend.text = element_text(size = 6.5, colour = "black", margin = margin(l = 0, unit = "cm")),
         legend.margin = margin(b = -0.25, unit = "cm"),
-        plot.margin = margin(0, 0.5, 0.25, 0.5, "cm"),
+        plot.margin = margin(0, 0.1, 0, 0, "cm"),
         legend.position = "top")
 
 p5
 
-png(paste0(path_figures, "/barchart_plot.png"), width = 220, height = 160, units = "mm", res = dpi_set)
+png(paste0(path_figures, "/barchart_plot.png"), width = 120, height = 100, units = "mm", res = dpi_set)
 p5
 dev.off()
 
@@ -922,9 +1072,9 @@ yearly_filtered_results_variables_2 <- yearly_filtered_results_variables_2 %>%
   )) %>%
   mutate(data_type = factor(data_type, levels = c("Simulated", "Original observed", "Corrected observed")))
 p6 <- ggplot() +
-  geom_line(data = filter(yearly_filtered_results_variables_2, species != "GOM" & SiteID != "WI07"),
+  geom_line(data = dplyr::filter(yearly_filtered_results_variables_2, species != "GOM" & SiteID != "WI07"),
             aes(x = year, y = mean, colour = species, linetype = data_type)) +
-  geom_ribbon(data = filter(yearly_filtered_results_variables_2, type == "simulated" & species != "GOM" & SiteID != "WI07"),
+  geom_ribbon(data = dplyr::filter(yearly_filtered_results_variables_2, type == "simulated" & species != "GOM" & SiteID != "WI07"),
               aes(x = year, y = mean, ymin = mean - std, ymax = mean + std), alpha = 0.15) +
   scale_x_continuous(breaks = 2010:2020) +
   scale_linetype_manual(values = c(1, 2, 4)) + 
@@ -982,7 +1132,7 @@ full_results_yearly_summary_WetDep <- full_results_WetDep %>%
          species = gsub(" corrected", "", pollutant))
 
 full_results_summary_WetDep <- full_results_WetDep %>%
-  filter(!is.na(`observed mean`)) %>%
+  dplyr::filter(!is.na(`observed mean`)) %>%
   group_by(pollutant) %>%
   mutate(mean_bias = ((mean(`simulated mean`, na.rm = TRUE) - mean(`observed mean`, na.rm = TRUE))/mean(`observed mean`, na.rm = TRUE))*100,
          pearson_corr = cor(`observed mean`, `simulated mean`, method = "pearson", use = "complete.obs"),
@@ -1036,7 +1186,7 @@ p1_WetDep <- ggplot(data = full_results_yearly_summary_WetDep) +
 
 p1_WetDep
 
-png(paste0(path_figures, "/yearly_mean_biases_WetDep.png"), width = 110, height = 120, units = "mm", res = dpi_set)
+png(paste0(path_figures, "/yearly_mean_biases_WetDep_NEW.png"), width = 110, height = 120, units = "mm", res = dpi_set)
 print(p1_WetDep)
 dev.off()
 
@@ -1056,8 +1206,7 @@ p2_WetDep <- ggplot(data = full_results_summary_WetDep) +
   scale_x_continuous(limits = c(0, 60), labels = ~sub("-", "\u2212", .x)) + 
   scale_y_continuous(limits = c(0, 60), labels = ~sub("-", "\u2212", .x)) +
   labs(x = expression("Observed value [g km"^"\u22122"*" y"^"\u22121"*"]"),
-       y = expression("Simulated value [g km"^"\u22122"*" y"^"\u22121"*"]"),
-       color = "Year") +
+       y = expression("Simulated value [g km"^"\u22122"*" y"^"\u22121"*"]")) +
   theme(strip.text = element_text(size = 8),
         panel.grid.major.x = element_blank(),
         panel.grid.minor.x = element_blank(),
@@ -1075,7 +1224,7 @@ p2_WetDep <- ggplot(data = full_results_summary_WetDep) +
 
 p2_WetDep
 
-png(paste0(path_figures, "/period_mean_biases_WetDep.png"), width = 110, height = 110, units = "mm", res = dpi_set)
+png(paste0(path_figures, "/period_mean_biases_WetDep_NEW.png"), width = 110, height = 110, units = "mm", res = dpi_set)
 print(p2_WetDep)
 dev.off()
 
@@ -1083,7 +1232,7 @@ dev.off()
 #########     ENSEMBLE GEM BIASES        ##########################
 ###################################################################
 full_results_GEM <- GEM_observations_matched %>%
-  filter(!is.na(mean_GEM)) %>%
+  dplyr::filter(!is.na(mean_GEM)) %>%
   mutate(Year = year(time)) %>%
   rename("mean_GEM_observed" = mean_GEM) %>%
   arrange(Site) %>%
@@ -1112,7 +1261,7 @@ full_results_yearly_summary_GEM <- full_results_GEM %>%
          species = gsub(" corrected", "", pollutant))
 
 full_results_summary_GEM <- full_results_GEM %>%
-  filter(!is.na(`observed mean`)) %>%
+  dplyr::filter(!is.na(`observed mean`)) %>%
   group_by(pollutant) %>%
   mutate(mean_bias = ((mean(`simulated mean`, na.rm = TRUE) - mean(`observed mean`, na.rm = TRUE))/mean(`observed mean`, na.rm = TRUE))*100,
          pearson_corr = cor(`observed mean`, `simulated mean`, method = "pearson", use = "complete.obs"),
@@ -1167,7 +1316,7 @@ p1_GEM <- ggplot(data = full_results_yearly_summary_GEM) +
 
 p1_GEM
 
-png(paste0(path_figures, "/yearly_mean_biases_GEM.png"), width = 110, height = 120, units = "mm", res = dpi_set)
+png(paste0(path_figures, "/yearly_mean_biases_GEM_NEW.png"), width = 110, height = 120, units = "mm", res = dpi_set)
 print(p1_GEM)
 dev.off()
 
@@ -1187,8 +1336,7 @@ p2_GEM <- ggplot(data = full_results_summary_GEM) +
   scale_x_continuous(limits = c(0, 4.2), labels = ~sub("-", "\u2212", .x)) + 
   scale_y_continuous(limits = c(0, 4.2), labels = ~sub("-", "\u2212", .x)) +
   labs(x = expression("Observed value [ng m"^"\u22123"*"]"),
-       y = expression("Simulated value [ng m"^"\u22123"*"]"),
-       color = "Year") +
+       y = expression("Simulated value [ng m"^"\u22123"*"]")) +
   theme(strip.text = element_text(size = 8),
         panel.grid.major.x = element_blank(),
         panel.grid.minor.x = element_blank(),
@@ -1206,6 +1354,478 @@ p2_GEM <- ggplot(data = full_results_summary_GEM) +
 
 p2_GEM
 
-png(paste0(path_figures, "/period_mean_biases_GEM.png"), width = 110, height = 110, units = "mm", res = dpi_set)
+png(paste0(path_figures, "/period_mean_biases_GEM_NEW.png"), width = 110, height = 110, units = "mm", res = dpi_set)
 print(p2_GEM)
 dev.off()
+
+###############################################
+########   MAP PLOTS   ########################
+###############################################
+e <- expand.grid(lon, lat, time) %>%
+  rename(lon = Var1, lat = Var2, time = Var3)
+
+GEM_observations_map <- observations_GEM %>%  
+  dplyr::select(Site,lon, lat, GEM) %>%
+  group_by(Site, lon, lat) %>%
+  summarise(pollutant = (mean(GEM, na.rm = TRUE))) %>%
+  ungroup() %>%
+  mutate(type = "measurements") %>%
+  dplyr::select(-Site) %>%
+  filter(!is.na(pollutant))
+GEM_simulations_map <- simulations_GEM %>%
+  dplyr::select(-simulated_std) %>%
+  group_by(lon, lat) %>%
+  summarise(pollutant = (mean(simulated_mean, na.rm = TRUE))) %>%
+  mutate(type = "model") 
+GEM_simulations_map_DIFFERENCE <- simulations_GEM %>%
+  mutate(simulated_mean = simulated_mean - simulations_GEM_old$simulated_mean) %>% 
+  dplyr::select(-simulated_std) %>%
+  group_by(lon, lat) %>%
+  summarise(pollutant = (mean(simulated_mean, na.rm = TRUE))) %>%
+  mutate(type = "model") 
+GOM_observations_map <- observations %>%  
+  dplyr::select(SiteName,lon, lat, mean_GOM_corrected) %>%
+  group_by(SiteName, lon, lat) %>%
+  summarise(pollutant = (mean(mean_GOM_corrected, na.rm = TRUE))) %>%  # + mean(mean_PBM, na.rm = TRUE)
+  ungroup() %>%
+  mutate(type = "measurements") %>%
+  dplyr::select(-SiteName)
+GOM_simulations_map <- mutate(e, pollutant = as.vector(GOM_raw)) %>%
+  group_by(lon, lat) %>%
+  summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
+  mutate(type = "model",
+         pollutant = pollutant * (unit_equation)) 
+GOM_simulations_map_DIFFERENCE <- mutate(e, pollutant = as.vector(GOM_raw)) %>%
+  mutate(pollutant = pollutant - mutate(e, pollutant = as.vector(GOM_raw_old))$pollutant) %>% 
+  group_by(lon, lat) %>%
+  summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
+  mutate(type = "model",
+         pollutant = pollutant * (unit_equation))
+RM_raw <- GOM_raw + PBM_raw
+RM_raw_old <- GOM_raw_old + PBM_raw_old
+RM_observations_map <- observations %>%
+  dplyr::select(SiteName,lon, lat, mean_RM_corrected) %>%
+  group_by(SiteName, lon, lat) %>%
+  summarise(pollutant = (mean(mean_RM_corrected, na.rm = TRUE))) %>%  # + mean(mean_PBM, na.rm = TRUE)
+  ungroup() %>%
+  mutate(type = "measurements") %>%
+  dplyr::select(-SiteName)
+RM_simulations_map <- mutate(e, pollutant = as.vector(RM_raw)) %>%
+  group_by(lon, lat) %>%
+  summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
+  mutate(type = "model",
+         pollutant = pollutant * (unit_equation)) 
+RM_simulations_map_DIFFERENCE <- mutate(e, pollutant = as.vector(RM_raw)) %>%
+  mutate(pollutant = pollutant - mutate(e, pollutant = as.vector(RM_raw_old))$pollutant) %>%
+  group_by(lon, lat) %>%
+  summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
+  mutate(type = "model",
+         pollutant = pollutant * (unit_equation)) 
+WetDep_observations_map <- observations_WetDep %>%
+  dplyr::select(SiteID,lon, lat, Obs) %>%
+  group_by(SiteID, lon, lat) %>%
+  summarise(pollutant = (mean(Obs, na.rm = TRUE))) %>%  # + mean(mean_PBM, na.rm = TRUE)
+  ungroup() %>%
+  mutate(type = "measurements") %>%
+  dplyr::select(-SiteID)
+WetDep_simulations_map <- mutate(e, pollutant = as.vector(WetDep_mean)) %>%
+  group_by(lon, lat) %>%
+  summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
+  mutate(type = "model",
+         pollutant = pollutant * 3.1536e16)
+WetDep_simulations_map_DIFFERENCE <- mutate(e, pollutant = as.vector(WetDep_mean)) %>%
+  mutate(pollutant = pollutant - mutate(e, pollutant = as.vector(WetDep_mean_old))$pollutant) %>%
+  group_by(lon, lat) %>%
+  summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
+  mutate(type = "model",
+         pollutant = pollutant * 3.1536e16)
+TotDep_simulations_map <- mutate(e, pollutant = as.vector(TotDep_mean)) %>%
+  group_by(lon, lat) %>%
+  summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
+  mutate(type = "model",
+         pollutant = pollutant * 3.1536e16)
+TotDep_simulations_map_DIFFERENCE <- mutate(e, pollutant = as.vector(TotDep_mean)) %>%
+  mutate(pollutant = pollutant - mutate(e, pollutant = as.vector(TotDep_mean_old))$pollutant) %>%
+  group_by(lon, lat) %>%
+  summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
+  mutate(type = "model",
+         pollutant = pollutant * 3.1536e16)
+
+plot_data_GEM <- rbind(GEM_observations_map, GEM_simulations_map)
+plot_data_GEM_DIFFERENCE <- GEM_simulations_map_DIFFERENCE
+plot_data_GOM <- rbind(GOM_observations_map, GOM_simulations_map)
+plot_data_GOM_DIFFERENCE <- GOM_simulations_map_DIFFERENCE
+plot_data_RM <- rbind(RM_observations_map, RM_simulations_map)
+plot_data_RM_DIFFERENCE <- RM_simulations_map_DIFFERENCE
+plot_data_WetDep <- rbind(WetDep_observations_map, WetDep_simulations_map)
+plot_data_WetDep_DIFFERENCE <- WetDep_simulations_map_DIFFERENCE
+plot_data_TotDep <- TotDep_simulations_map
+plot_data_TotDep_DIFFERENCE <- TotDep_simulations_map_DIFFERENCE
+
+# Use the defined breaks (levels) in the polutant data for better visualization of data. This separates the data into "bins".
+if(exists("custom_breaks_GEM")){
+  binned_data_GEM <- mutate(plot_data_GEM, bins = cut(pollutant, breaks = custom_breaks_GEM, right = TRUE))
+} else {
+  binned_data_GEM <- mutate(plot_data_GEM, bins = cut(pollutant, breaks = 8, right = TRUE))
+}
+binned_data_model_GEM <- subset(binned_data_GEM, type == "model")
+binned_data_measurements_GEM <- subset(binned_data_GEM, type == "measurements")
+
+if(exists("custom_breaks_GEM_DIFFERENCE")){
+  binned_data_GEM_DIFFERENCE <- mutate(plot_data_GEM_DIFFERENCE, bins = cut(pollutant, breaks = custom_breaks_GEM_DIFFERENCE, right = TRUE))
+} else {
+  binned_data_GEM_DIFFERENCE <- mutate(plot_data_GEM_DIFFERENCE, bins = cut(pollutant, breaks = 8, right = TRUE))
+}
+binned_data_model_GEM_DIFFERENCE <- subset(binned_data_GEM_DIFFERENCE, type == "model")
+
+if(exists("custom_breaks_RM")){
+  binned_data_GOM <- mutate(plot_data_GOM, bins = cut(pollutant, breaks = custom_breaks_RM, right = TRUE))
+} else {
+  binned_data_GOM <- mutate(plot_data_GOM, bins = cut(pollutant, breaks = 8, right = TRUE))
+}
+binned_data_model_GOM <- subset(binned_data_GOM, type == "model")
+binned_data_measurements_GOM <- subset(binned_data_GOM, type == "measurements")
+
+if(exists("custom_breaks_RM_DIFFERENCE")){
+  binned_data_GOM_DIFFERENCE <- mutate(plot_data_GOM_DIFFERENCE, bins = cut(pollutant, breaks = custom_breaks_RM_DIFFERENCE, right = TRUE))
+} else {
+  binned_data_GOM_DIFFERENCE <- mutate(plot_data_GOM_DIFFERENCE, bins = cut(pollutant, breaks = 8, right = TRUE))
+}
+binned_data_model_GOM_DIFFERENCE <- subset(binned_data_GOM_DIFFERENCE, type == "model")
+
+if(exists("custom_breaks_RM")){
+  binned_data_RM <- mutate(plot_data_RM, bins = cut(pollutant, breaks = custom_breaks_RM, right = TRUE))
+} else {
+  binned_data_RM <- mutate(plot_data_RM, bins = cut(pollutant, breaks = 8, right = TRUE))
+}
+binned_data_model_RM <- subset(binned_data_RM, type == "model")
+binned_data_measurements_RM <- subset(binned_data_RM, type == "measurements")
+
+if(exists("custom_breaks_RM_DIFFERENCE")){
+  binned_data_RM_DIFFERENCE <- mutate(plot_data_RM_DIFFERENCE, bins = cut(pollutant, breaks = custom_breaks_RM_DIFFERENCE, right = TRUE))
+} else {
+  binned_data_RM_DIFFERENCE <- mutate(plot_data_RM_DIFFERENCE, bins = cut(pollutant, breaks = 8, right = TRUE))
+}
+binned_data_model_RM_DIFFERENCE <- subset(binned_data_RM_DIFFERENCE, type == "model")
+
+if(exists("custom_breaks_wetdep")){
+  binned_data_WetDep <- mutate(plot_data_WetDep, bins = cut(pollutant, breaks = custom_breaks_wetdep, right = TRUE))
+} else {
+  binned_data_WetDep <- mutate(plot_data_WetDep, bins = cut(pollutant, breaks = 8, right = TRUE))
+}
+binned_data_model_WetDep <- subset(binned_data_WetDep, type == "model")
+binned_data_measurements_WetDep <- subset(binned_data_WetDep, type == "measurements")
+
+if(exists("custom_breaks_wetdep_DIFFERENCE")){
+  binned_data_WetDep_DIFFERENCE <- mutate(plot_data_WetDep_DIFFERENCE, bins = cut(pollutant, breaks = custom_breaks_wetdep_DIFFERENCE, right = TRUE))
+} else {
+  binned_data_WetDep_DIFFERENCE <- mutate(plot_data_WetDep_DIFFERENCE, bins = cut(pollutant, breaks = 8, right = TRUE))
+}
+binned_data_model_WetDep_DIFFERENCE <- subset(binned_data_WetDep_DIFFERENCE, type == "model")
+
+if(exists("custom_breaks_totdep")){
+  binned_data_TotDep <- mutate(plot_data_TotDep, bins = cut(pollutant, breaks = custom_breaks_totdep, right = TRUE))
+} else {
+  binned_data_TotDep <- mutate(plot_data_TotDep, bins = cut(pollutant, breaks = 8, right = TRUE))
+}
+binned_data_model_TotDep <- subset(binned_data_TotDep, type == "model")
+binned_data_measurements_TotDep <- subset(binned_data_TotDep, type == "measurements")
+
+if(exists("custom_breaks_totdep_DIFFERENCE")){
+  binned_data_TotDep_DIFFERENCE <- mutate(plot_data_TotDep_DIFFERENCE, bins = cut(pollutant, breaks = custom_breaks_totdep_DIFFERENCE, right = TRUE))
+} else {
+  binned_data_TotDep_DIFFERENCE <- mutate(plot_data_TotDep_DIFFERENCE, bins = cut(pollutant, breaks = 8, right = TRUE))
+}
+binned_data_model_TotDep_DIFFERENCE <- subset(binned_data_TotDep_DIFFERENCE, type == "model")
+
+# Define projections (coordingate reference systems) for plotting map
+crsLONGLAT <- "+proj=longlat +datum=WGS84 +no_defs"
+crsROBINSON <- "+proj=robin +datum=WGS84 +no_defs"
+
+# Select grid for the map
+if(map_set[1] == "coastline"){
+  world <- ne_coastline(scale = "large", returnclass = "sf")
+} else {
+  world <- ne_countries(scale = "large", returnclass = "sf")
+}
+
+# Trim world map to match the bounding box (IN BASE PROJECTION) of the model output data and then change trimmed world map to Lambert projection
+world_sf <- world %>%
+  st_transform(crs = crsROBINSON)
+
+# Change the dataframe into shapefile object for plotting (needed for geom_sp and ggplot)
+model_sf_GEM <- st_as_sf(binned_data_model_GEM, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+model_sf_GEM_DIFFERENCE <- st_as_sf(binned_data_model_GEM_DIFFERENCE, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+measurements_sf_GEM <- st_as_sf(binned_data_measurements_GEM, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+
+model_sf_GOM <- st_as_sf(binned_data_model_GOM, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+model_sf_GOM_DIFFERENCE <- st_as_sf(binned_data_model_GOM_DIFFERENCE, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+measurements_sf_GOM <- st_as_sf(binned_data_measurements_GOM, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+
+model_sf_RM <- st_as_sf(binned_data_model_RM, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+model_sf_RM_DIFFERENCE <- st_as_sf(binned_data_model_RM_DIFFERENCE, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+measurements_sf_RM <- st_as_sf(binned_data_measurements_RM, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+
+model_sf_WetDep <- st_as_sf(binned_data_model_WetDep, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+model_sf_WetDep_DIFFERENCE <- st_as_sf(binned_data_model_WetDep_DIFFERENCE, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+measurements_sf_WetDep <- st_as_sf(binned_data_measurements_WetDep, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+
+model_sf_TotDep <- st_as_sf(binned_data_model_TotDep, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+model_sf_TotDep_DIFFERENCE <- st_as_sf(binned_data_model_TotDep_DIFFERENCE, coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = crsROBINSON)
+
+# Rivers shapefile, trim, and projection
+rivers_sf <- read_sf(path_rivers_shapefile) %>%
+  st_transform(crs = crsROBINSON)
+
+# EMEP shapefile for polygons and then MATCH (join) the polygons with model data by the closest neighbor (there are more polygons than data)
+EMEP_sf <- read_sf(path_polygons_shapefile) %>%
+  st_set_crs(4326) %>%
+  st_transform(crs = crsROBINSON)
+polygons_sf_GEM <- st_join(EMEP_sf, model_sf_GEM, join = st_intersects)
+polygons_sf_GOM <- st_join(EMEP_sf, model_sf_GOM, join = st_intersects)
+polygons_sf_RM <- st_join(EMEP_sf, model_sf_RM, join = st_intersects)
+polygons_sf_WetDep <- st_join(EMEP_sf, model_sf_WetDep, join = st_intersects)
+polygons_sf_TotDep <- st_join(EMEP_sf, model_sf_TotDep, join = st_intersects)
+
+polygons_sf_GEM_DIFFERENCE <- st_join(EMEP_sf, model_sf_GEM_DIFFERENCE, join = st_intersects)
+polygons_sf_GOM_DIFFERENCE <- st_join(EMEP_sf, model_sf_GOM_DIFFERENCE, join = st_intersects)
+polygons_sf_RM_DIFFERENCE <- st_join(EMEP_sf, model_sf_RM_DIFFERENCE, join = st_intersects)
+polygons_sf_WetDep_DIFFERENCE <- st_join(EMEP_sf, model_sf_WetDep_DIFFERENCE, join = st_intersects)
+polygons_sf_TotDep_DIFFERENCE <- st_join(EMEP_sf, model_sf_TotDep_DIFFERENCE, join = st_intersects)
+
+axis_labels_GEM = formatC(custom_breaks_GEM[2:(length(custom_breaks_GEM)-1)], drop0trailing = TRUE)
+axis_labels_RM = formatC(custom_breaks_RM[2:(length(custom_breaks_RM)-1)], drop0trailing = TRUE)
+axis_labels_WetDep = formatC(custom_breaks_wetdep[2:(length(custom_breaks_wetdep)-1)], drop0trailing = TRUE)
+axis_labels_TotDep = formatC(custom_breaks_totdep[2:(length(custom_breaks_totdep)-1)], drop0trailing = TRUE)
+
+axis_labels_GEM_DIFFERENCE = formatC(custom_breaks_GEM_DIFFERENCE[2:(length(custom_breaks_GEM_DIFFERENCE)-1)], drop0trailing = TRUE)
+axis_labels_RM_DIFFERENCE = formatC(custom_breaks_RM_DIFFERENCE[2:(length(custom_breaks_RM_DIFFERENCE)-1)], drop0trailing = TRUE)
+axis_labels_wetdep_DIFFERENCE = formatC(custom_breaks_wetdep_DIFFERENCE[2:(length(custom_breaks_wetdep_DIFFERENCE)-1)], drop0trailing = TRUE)
+axis_labels_totdep_DIFFERENCE = formatC(custom_breaks_totdep_DIFFERENCE[2:(length(custom_breaks_totdep_DIFFERENCE)-1)], drop0trailing = TRUE)
+
+
+# Plot and save the plots
+p_map_GEM <- ggplot() +
+  geom_sf(data = polygons_sf_GEM, aes(fill = bins, color = bins)) +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  geom_sf(data = measurements_sf_GEM, aes(fill = bins), color = "black", size = 2, shape = 21, stroke = 0.6) + 
+  scale_fill_manual(labels = axis_labels_GEM, na.value = "white", values = palette_map) +
+  scale_color_manual(na.value = "white", values = palette_map) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.8,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
+  labs(fill = expression("GEM concentration [ng m"^-3*"]"))
+
+p_map_GEM
+
+png(paste0(path_figures, "/GEM_ensemble_map_NEW.png"), width = 120, height = 110, units = "mm", res = dpi_set)
+p_map_GEM
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/GEM_ensemble_map_NEW.png"))
+}
+
+p_map_GEM_DIFFERENCE <- ggplot() +
+  geom_sf(data = polygons_sf_GEM_DIFFERENCE, aes(fill = bins, color = bins)) +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  scale_fill_manual(labels = axis_labels_GEM_DIFFERENCE, na.value = "white", values = c("#92C5DE","#FFFFFF","#FDDBC7","#F4A582","#D6604D","#B2182B","#67001F","#3B000F")) +
+  scale_color_manual(na.value = "white", values = c("#92C5DE","#FFFFFF","#FDDBC7","#F4A582","#D6604D","#B2182B","#67001F","#3B000F")) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.9,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
+  labs(fill = expression("GEM concentration difference [ng m"^-3*"]"))
+
+p_map_GEM_DIFFERENCE
+
+png(paste0(path_figures, "/GEM_ensemble_map_DIFFERENCE.png"), width = 120, height = 110, units = "mm", res = dpi_set)
+p_map_GEM_DIFFERENCE
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/GEM_ensemble_map_DIFFERENCE.png"))
+}
+
+p_map_GOM <- ggplot() +
+  geom_sf(data = polygons_sf_GOM, aes(fill = bins, color = bins)) +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  geom_sf(data = measurements_sf_GOM, aes(fill = bins), color = "black", size = 2, shape = 21, stroke = 0.6) + 
+  scale_fill_manual(labels = axis_labels_RM, na.value = "white", values = palette_map) +
+  scale_color_manual(na.value = "white", values = palette_map) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.8,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
+  labs(fill = expression("GOM concentration [pg m"^-3*"]"))
+
+p_map_GOM
+
+png(paste0(path_figures, "/GOM_ensemble_map_NEW.png"), width = 120, height = 110, units = "mm", res = 1500)
+p_map_GOM
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/GOM_ensemble_map_NEW.png"))
+}
+
+png(paste0(path_figures, "/GEM_ensemble_map_NEW.png"), width = 120, height = 110, units = "mm", res = dpi_set)
+p_map_GEM
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/GEM_ensemble_map_NEW.png"))
+}
+
+p_map_GOM_DIFFERENCE <- ggplot() +
+  geom_sf(data = polygons_sf_GOM_DIFFERENCE, aes(fill = bins, color = bins)) +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  scale_fill_manual(labels = axis_labels_RM_DIFFERENCE, na.value = "white", values = c("#92C5DE","#FFFFFF","#FDDBC7","#F4A582","#D6604D","#B2182B","#67001F","#3B000F")) +
+  scale_color_manual(na.value = "white", values = c("#92C5DE","#FFFFFF","#FDDBC7","#F4A582","#D6604D","#B2182B","#67001F","#3B000F")) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.9,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
+  labs(fill = expression("GOM concentration difference [pg m"^-3*"]"))
+
+p_map_GOM_DIFFERENCE
+
+png(paste0(path_figures, "/GOM_ensemble_map_DIFFERENCE.png"), width = 120, height = 110, units = "mm", res = dpi_set)
+p_map_GOM_DIFFERENCE
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/GOM_ensemble_map_DIFFERENCE.png"))
+}
+
+p_map_RM <- ggplot() +
+  geom_sf(data = polygons_sf_RM, aes(fill = bins, color = bins)) +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  geom_sf(data = measurements_sf_RM, aes(fill = bins), color = "black", size = 2, shape = 21, stroke = 0.6) + 
+  scale_fill_manual(labels = axis_labels_RM, na.value = "white", values = palette_map) +
+  scale_color_manual(na.value = "white", values = palette_map) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.8,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
+  labs(fill = expression("RM concentration [pg m"^-3*"]"))
+
+p_map_RM
+
+png(paste0(path_figures, "/RM_ensemble_map_NEW.png"), width = 120, height = 110, units = "mm", res = 1500)
+p_map_RM
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/RM_ensemble_map_NEW.png"))
+}
+
+p_map_RM_DIFFERENCE <- ggplot() +
+  geom_sf(data = polygons_sf_RM_DIFFERENCE, aes(fill = bins, color = bins)) +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  scale_fill_manual(labels = axis_labels_RM_DIFFERENCE, na.value = "white", values = c("#92C5DE","#FFFFFF","#FDDBC7","#F4A582","#D6604D","#B2182B","#67001F","#3B000F")) +
+  scale_color_manual(na.value = "white", values = c("#92C5DE","#FFFFFF","#FDDBC7","#F4A582","#D6604D","#B2182B","#67001F","#3B000F")) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.8,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
+  labs(fill = expression("RM concentration difference [pg m"^-3*"]"))
+
+p_map_RM_DIFFERENCE
+
+png(paste0(path_figures, "/RM_ensemble_map_DIFFERENCE.png"), width = 120, height = 110, units = "mm", res = dpi_set)
+p_map_RM_DIFFERENCE
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/RM_ensemble_map_DIFFERENCE.png"))
+}
+
+p_map_WetDep <- ggplot() +
+  geom_sf(data = polygons_sf_WetDep, aes(fill = bins, color = bins)) +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  geom_sf(data = measurements_sf_WetDep, aes(fill = bins), color = "black", size = 2, shape = 21, stroke = 0.6) + 
+  scale_fill_manual(labels = axis_labels_WetDep, na.value = "white", values = palette_map) +
+  scale_color_manual(na.value = "white", values = palette_map) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.8,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
+  labs(fill = expression("Wet deposition [g km"^-2*" y"^-1*"]"))
+
+p_map_WetDep
+
+png(paste0(path_figures, "/WetDep_ensemble_map_NEW.png"), width = 120, height = 110, units = "mm", res = dpi_set)
+p_map_WetDep
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/WetDep_ensemble_map_NEW.png"))
+}
+
+p_map_WetDep_DIFFERENCE <- ggplot() +
+  geom_sf(data = polygons_sf_WetDep_DIFFERENCE, aes(fill = bins, color = bins)) +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  scale_fill_manual(labels = axis_labels_wetdep_DIFFERENCE, na.value = "white", values = c("#92C5DE","#FFFFFF","#FDDBC7","#F4A582","#D6604D","#B2182B","#67001F","#3B000F")) +
+  scale_color_manual(na.value = "white", values = c("#92C5DE","#FFFFFF","#FDDBC7","#F4A582","#D6604D","#B2182B","#67001F","#3B000F")) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.8,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
+  labs(fill = expression("Wet deposition difference [g km"^-2*" y"^-1*"]"))
+
+p_map_WetDep_DIFFERENCE
+
+png(paste0(path_figures, "/WetDep_ensemble_map_DIFFERENCE.png"), width = 120, height = 110, units = "mm", res = dpi_set)
+p_map_WetDep_DIFFERENCE
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/WetDep_ensemble_map_DIFFERENCE.png"))
+}
+
+p_map_TotDep <- ggplot() +
+  geom_sf(data = polygons_sf_TotDep, aes(fill = bins, color = bins)) +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  scale_fill_manual(labels = axis_labels_TotDep, na.value = "white", values = palette_map) +
+  scale_color_manual(na.value = "white", values = palette_map) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.8,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
+  labs(fill = expression("Total deposition [g km"^-2*" y"^-1*"]"))
+
+p_map_TotDep
+
+png(paste0(path_figures, "/TotDep_ensemble_map_NEW.png"), width = 120, height = 110, units = "mm", res = dpi_set)
+p_map_TotDep
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/TotDep_ensemble_map_NEW.png"))
+}
+
+p_map_TotDep_DIFFERENCE <- ggplot() +
+  geom_sf(data = polygons_sf_TotDep_DIFFERENCE, aes(fill = bins, color = bins)) +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  scale_fill_manual(labels = axis_labels_totdep_DIFFERENCE, na.value = "white", values = c("#92C5DE","#FFFFFF","#FDDBC7","#F4A582","#D6604D","#B2182B","#67001F","#3B000F")) +
+  scale_color_manual(na.value = "white", values = c("#92C5DE","#FFFFFF","#FDDBC7","#F4A582","#D6604D","#B2182B","#67001F","#3B000F")) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.8,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
+  labs(fill = expression("Total deposition difference [g km"^-2*" y"^-1*"]"))
+
+p_map_TotDep_DIFFERENCE
+
+png(paste0(path_figures, "/TotDep_ensemble_map_DIFFERENCE.png"), width = 120, height = 110, units = "mm", res = dpi_set)
+p_map_TotDep_DIFFERENCE
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/TotDep_ensemble_map_DIFFERENCE.png"))
+}
