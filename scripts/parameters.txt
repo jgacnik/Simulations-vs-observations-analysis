@@ -4,6 +4,7 @@ path_data			"C:/Users/gacnik/Desktop/data"
 path_figures			"C:/Users/gacnik/Desktop/Simulations vs observations analysis/figures"
 path_polygons_shapefile		"C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/geia(1x1).shp"
 path_rivers_shapefile		"C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/MajorRivers.shp"
+path_IPCC_shapefile		"C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/IPCC-WGI-reference-regions-v4.shp"
 model_filename_1		"BASE_mean_vmrhg2_2010-2020.nc"
 model_filename_2		"BASE_mean_vmrhgp_2010-2020.nc"
 model_filename_3		"BASE_std_vmrhg2_2010-2020.nc"
@@ -49,7 +50,7 @@ model_filename_115		"BASE_OLD_std_vmrhg0_2010-2020.nc"
 model_filename_116		"BASE_OLD_mean_dryhg0_2010-2020.nc"
 model_filename_117		"BASE_OLD_mean_dryhg2_2010-2020.nc"
 model_filename_118		"BASE_OLD_mean_dryhgp_2010-2020.nc"
-measurements_filename_1		"AMNet_monthly_summary_all_2.csv"
+measurements_filename_1		"AMNet_monthly_summary_all_3.csv"
 measurements_filename_2		"GEM_data.csv"
 measurements_filename_3		"Global_WetDep_sites.xlsx"
 years_filename			"AMNet_year_filtered.csv"
@@ -58,7 +59,7 @@ figure_filename			"GOM_conc_corrected_2010to2020"
 figure_type			png
 dpi_set				300
 custom_breaks_GEM		0,1.1,1.2,1.3,1.4,1.5,1.6,2.2,1e6
-custom_breaks_RM		0,1,2,3,5,10,15,20,1e6
+custom_breaks_RM		0,5,10,15,20,30,50,70,1e6
 custom_breaks_wetdep		0,3,5,7,10,15,20,30,1e6
 custom_breaks_totdep		0,5,10,15,30,40,60,100,1e6
 custom_breaks_GEM_DIFFERENCE		-1000,0,0.05,0.1,0.15,0.2,0.25,0.3,1e6

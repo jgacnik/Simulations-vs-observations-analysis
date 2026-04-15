@@ -40,6 +40,7 @@ path_data <- params$path_data
 path_figures <- params$path_figures
 path_polygons_shapefile <- params$path_polygons_shapefile
 path_rivers_shapefile <- params$path_rivers_shapefile
+path_IPCC_shapefile <- params$path_IPCC_shapefile
 measurements_filename_1 <- params$measurements_filename_1
 measurements_filename_2 <- params$measurements_filename_2
 measurements_filename_3 <- params$measurements_filename_3
@@ -141,7 +142,7 @@ TotDep_mean_old <- WetDep_mean_old + dryhg_mean_old
 ####################################################################
 observations <- read.csv(file = path_measurements_rm) %>%
   dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument", "Mauna Loa"))) %>% # MAUNA LOA TAKEN OUT DUE TO ABNORMALLY HIGH VALUES - ELEVATED SITE
-  rename(lon = Longitude, lat = Latitude, time = month)
+  dplyr::rename(lon = Longitude, lat = Latitude, time = month)
 
 anova_result <- aov(GOM_underestimation_factor ~ Site_class, data = observations %>% mutate(Site_class = case_when(
   SiteName == "Mauna Loa" ~ "H",
@@ -150,6 +151,7 @@ anova_result <- aov(GOM_underestimation_factor ~ Site_class, data = observations
   SiteName == "Alert" ~ "I",
   SiteID == "DE0002R" ~ "R",
   SiteID == "GB0048R" ~ "R",
+  SiteID == "AMS" ~ "I",
   TRUE ~ Site_class
 )))
 
@@ -162,6 +164,7 @@ observations_per_sitetype_stats <- read.csv(file = path_measurements_rm) %>%
     SiteName == "Alert" ~ "I",
     SiteID == "DE0002R" ~ "R",
     SiteID == "GB0048R" ~ "R",
+    SiteID == "AMS" ~ "I",
     TRUE ~ Site_class
   )) %>% 
   #mutate(Site_class = case_when(
@@ -189,6 +192,7 @@ observations_per_site_stats <- read.csv(file = path_measurements_rm) %>%
     SiteName == "Alert" ~ "I",
     SiteID == "DE0002R" ~ "R",
     SiteID == "GB0048R" ~ "R",
+    SiteID == "AMS" ~ "I",
     TRUE ~ Site_class
   )) %>% 
   mutate(Site_class = case_when(
@@ -222,7 +226,7 @@ observations_per_site_stats <- read.csv(file = path_measurements_rm) %>%
 #write.csv(observations_per_site_stats, file = "Supplemental_table_site_stats.csv", row.names = FALSE)
 
 observations_GEM <- read.csv(file = path_measurements_hg0) %>%
-  rename(lon = Longitude,
+  dplyr::rename(lon = Longitude,
          lat = Latitude,
          Year = YEAR,
          SiteID = Station_code) %>%
@@ -238,7 +242,7 @@ observations_GEM <- read.csv(file = path_measurements_hg0) %>%
 
 # Note that the observations for WetDep have a yearly resolution
 observations_WetDep <- read_excel(path = path_measurements_wethg) %>%
-  rename(SiteID = Site,
+  dplyr::rename(SiteID = Site,
          lon = Lon,
          lat = Lat) %>%
   mutate(SiteID = case_when(
@@ -312,10 +316,9 @@ simulations_GOM <- left_join(simulated_GOM_mean_df, simulated_GOM_std_df)
 simulations_PBM <- left_join(simulated_PBM_mean_df, simulated_PBM_std_df)
 simulations_RM <- left_join(simulated_RM_mean_df, simulated_RM_std_df)
 simulations_WetDep <- left_join(simulated_WetDep_mean_df, simulated_WetDep_std_df) %>%  # !!!This step can take a minute or two!!!
-  mutate(Year = year(time)) %>%
-  group_by(lon, lat, Year) %>%
-  summarise(simulated_mean = mean(simulated_mean, na.rm = TRUE) * 3.1536e16,
-            simulated_std = mean(simulated_std, na.rm = TRUE) * 3.1536e16, .groups = 'drop') %>%
+  group_by(lon, lat, Year = year(time)) %>%
+  dplyr::summarise(simulated_mean = mean(simulated_mean, na.rm = TRUE) * 3.1536e16,
+            simulated_std = mean(simulated_std, na.rm = TRUE) * 3.1536e16, .groups = "drop") %>%
   mutate(time = as.Date(paste(Year, "01", "01", sep = "-")))
 simulations_GEM <- left_join(simulated_GEM_mean_df, simulated_GEM_std_df)
 
@@ -324,8 +327,8 @@ simulations_PBM_old <- left_join(simulated_PBM_mean_df_old, simulated_PBM_std_df
 simulations_RM_old <- left_join(simulated_RM_mean_df_old, simulated_RM_std_df_old)
 simulations_WetDep_old <- left_join(simulated_WetDep_mean_df_old, simulated_WetDep_std_df_old) %>%  # !!!This step can take a minute or two!!!
   mutate(Year = year(time)) %>%
-  group_by(lon, lat, Year) %>%
-  summarise(simulated_mean = mean(simulated_mean, na.rm = TRUE) * 3.1536e16,
+  dplyr::group_by(lon, lat, Year) %>%
+  dplyr::summarise(simulated_mean = mean(simulated_mean, na.rm = TRUE) * 3.1536e16,
             simulated_std = mean(simulated_std, na.rm = TRUE) * 3.1536e16, .groups = 'drop') %>%
   mutate(time = as.Date(paste(Year, "01", "01", sep = "-")))
 simulations_GEM_old <- left_join(simulated_GEM_mean_df_old, simulated_GEM_std_df_old)
@@ -345,11 +348,11 @@ PBM_observations_matched <- bind_rows(PBM_observations_matched) %>%
 RM_observations_matched <- bind_rows(RM_observations_matched) %>%
   mutate(time = as.Date(time))
 WetDep_observations_matched <- bind_rows(WetDep_observations_matched) %>%
-  rename(mean_WetDep = Obs)
+  dplyr::rename(mean_WetDep = Obs)
 GEM_observations_matched <- bind_rows(GEM_observations_matched) %>%
   mutate(time = as.Date(time)) %>%
   dplyr::filter(!is.na(GEM)) %>%
-  rename(mean_GEM = GEM)
+  dplyr::rename(mean_GEM = GEM)
 
 ###################################################################
 #########     FINAL JOIN  ENSEMBLE RM   ###########################
@@ -361,7 +364,7 @@ full_results <- GOM_observations_matched %>%
   left_join(GEM_observations_matched %>% dplyr::select(SiteID, time, mean_GEM, mean_GEM_simulated, std_GEM_simulated), by = c("SiteID", "time")) %>%
   mutate(Year = year(time)) %>%
   left_join(WetDep_observations_matched %>% dplyr::select(SiteID, Year, mean_WetDep, mean_WetDep_simulated, std_WetDep_simulated), by = c("SiteID", "Year")) %>%
-  rename("mean_GOM_observed" = mean_GOM,
+  dplyr::rename("mean_GOM_observed" = mean_GOM,
          "mean_PBM_observed" = mean_PBM,
          "mean_RM_observed" = mean_RM,
          "mean_GEM_observed" = mean_GEM,
@@ -383,6 +386,7 @@ full_results <- GOM_observations_matched %>%
     SiteName == "Alert" ~ "I",
     SiteID == "DE0002R" ~ "R",
     SiteID == "GB0048R" ~ "R",
+    SiteID == "AMS" ~ "I",
     TRUE ~ Site_class
   )) %>%
   arrange(SiteName) %>%
@@ -397,7 +401,7 @@ full_results <- GOM_observations_matched %>%
 matched_for_filter <- read.csv(file = path_matched) 
 
 matched_unique <- matched_for_filter %>%
-  rename(lat = Latitude, lon = Longitude) %>%
+  dplyr::rename(lat = Latitude, lon = Longitude) %>%
   left_join(GOM_observations_matched %>% dplyr::select(SiteID, SiteName, Site_class), by = "SiteID") %>%
   distinct()
 
@@ -434,10 +438,10 @@ full_results_2 <- date_site_grid %>%
   left_join(RM_observations_matched %>%
               dplyr::select("SiteID", "time", "mean_RM_simulated", "std_RM_simulated"), 
             by = c("SiteID", "time")) %>%
-  left_join(GEM_observations_matched %>% dplyr::select(SiteID, time, mean_GEM, mean_GEM_simulated, std_GEM_simulated), by = c("SiteID", "time")) %>%
-  mutate(Year = year(time)) %>%
-  left_join(WetDep_observations_matched %>% dplyr::select(SiteID, Year, mean_WetDep, mean_WetDep_simulated, std_WetDep_simulated), by = c("SiteID", "Year")) %>%
-  rename("mean_GOM_observed" = mean_GOM,
+  dplyr::left_join(GEM_observations_matched %>% dplyr::select(SiteID, time, mean_GEM, mean_GEM_simulated, std_GEM_simulated), by = c("SiteID", "time")) %>%
+  dplyr::mutate(Year = year(time)) %>%
+  dplyr::left_join(WetDep_observations_matched %>% dplyr::select(SiteID, Year, mean_WetDep, mean_WetDep_simulated, std_WetDep_simulated), by = c("SiteID", "Year")) %>%
+  dplyr::rename("mean_GOM_observed" = mean_GOM,
          "mean_PBM_observed" = mean_PBM,
          "mean_RM_observed" = mean_RM,
          "mean_GEM_observed" = mean_GEM,
@@ -459,6 +463,7 @@ full_results_2 <- date_site_grid %>%
     SiteName == "Alert" ~"I",
     SiteID == "DE0002R" ~ "R",
     SiteID == "GB0048R" ~ "R",
+    SiteID == "AMS" ~ "I",
     TRUE ~ Site_class
   )) %>%
   arrange(SiteName) %>%
@@ -481,13 +486,13 @@ full_results_yearly_summary <- full_results %>%
     TRUE ~ Site_class),
     year = year(time)) %>%
   dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>% # TAKE CARE OF THIS FILTER. 
-  group_by(SiteID, SiteName, Site_class, lon, lat, year, pollutant) %>%
-  summarise(
+  dplyr::group_by(SiteID, SiteName, Site_class, lon, lat, year, pollutant) %>%
+  dplyr::summarise(
     observed_mean = mean(`observed mean`, na.rm = TRUE),
     observed_std = mean(`observed std`, na.rm = TRUE),
     simulated_mean = mean(`simulated mean`, na.rm = TRUE),
     simulated_std = mean(`simulated std`, na.rm = TRUE)) %>%
-  group_by(pollutant) %>%
+  dplyr::group_by(pollutant) %>%
   mutate(mean_bias = mean(((simulated_mean - observed_mean)/observed_mean)*100, na.rm = TRUE),
          pearson_corr = cor(observed_mean, simulated_mean, method = "pearson", use = "complete.obs"),
          r_squared = summary(lm(observed_mean ~ simulated_mean))$r.squared
@@ -513,14 +518,14 @@ full_results_summary <- full_results %>%
     TRUE ~ Site_class
   )) %>%
   dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>% # TAKE CARE OF THIS FILTER
-  group_by(pollutant) %>%
+  dplyr::group_by(pollutant) %>%
   mutate(mean_bias = ((mean(`simulated mean`, na.rm = TRUE) - mean(`observed mean`, na.rm = TRUE))/mean(`observed mean`, na.rm = TRUE))*100,
          pearson_corr = cor(`observed mean`, `simulated mean`, method = "pearson", use = "complete.obs"),
          r_squared = summary(lm(`observed mean` ~ `simulated mean`))$r.squared,
   ) %>%
-  ungroup() %>%
-  group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, mean_bias, pearson_corr, r_squared) %>%
-  summarise(
+  dplyr::ungroup() %>%
+  dplyr::group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, mean_bias, pearson_corr, r_squared) %>%
+  dplyr::summarise(
     observed_mean = mean(`observed mean`, na.rm = TRUE),
     observed_std = mean(`observed std`, na.rm = TRUE),
     simulated_mean = mean(`simulated mean`, na.rm = TRUE),
@@ -548,8 +553,8 @@ yearly_filtered_results <- full_results %>%
   semi_join(yearly_for_filter, by = "SiteID") %>% # Here is the year span >= 5 filter
   mutate(year = year(time),
          month = month(time)) %>%
-  group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
-  summarise(n_months = n_distinct(month), .groups = "drop") %>%
+  dplyr::group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
+  dplyr::summarise(n_months = n_distinct(month), .groups = "drop") %>%
   dplyr::filter(n_months >= 6 | SiteID == "GB0048R") %>% # TAKE CARE OF THIS FILTER. Here is the number of months with available measurements >=6 filter, EXCEPT FOR EMEP GB SITE
   ungroup() %>%
   dplyr::select(-n_months) %>%
@@ -562,8 +567,8 @@ yearly_filtered_results <- full_results %>%
     pollutant == "RM" ~ "RM original",
     TRUE ~ pollutant
   )) %>%
-  group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
-  summarise(
+  dplyr::group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
+  dplyr::summarise(
     observed_mean = mean(`observed mean`, na.rm = TRUE),
     observed_std = mean(`observed std`, na.rm = TRUE),
     simulated_mean = mean(`simulated mean`, na.rm = TRUE),
@@ -598,6 +603,7 @@ yearly_filtered_results <- full_results %>%
     SiteName == "Japan - Oga" ~ "Oga (E. Asia)",
     SiteName == "Waldhof" ~ "Waldhof (Europe)",
     SiteName == "Auchencorth Moss" ~ "Auchencorth Moss (Europe)",
+    SiteName == "Amsterdam Island" ~ "Amsterdam Island (Indian Ocean)",
     TRUE ~ paste0(SiteName, " (N. America)")
   )) %>%
   mutate(SiteName = factor(SiteName, levels = c(
@@ -622,7 +628,8 @@ yearly_filtered_results <- full_results %>%
     "Auchencorth Moss (Europe)",
     "Waldhof (Europe)",
     "Hedo (E. Asia)",
-    "Oga (E. Asia)"))) %>%
+    "Oga (E. Asia)",
+    "Amsterdam Island (Indian Ocean)"))) %>%
   mutate(pollutant = factor(pollutant, levels = c(
     "GOM original observed",
     "GOM corrected observed",
@@ -643,8 +650,8 @@ yearly_filtered_results_variables_2 <- full_results_2 %>%
   semi_join(yearly_for_filter, by = "SiteID") %>% # Here is the year span >= 5 filter
   mutate(year = year(time),
          month = month(time)) %>%
-  group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
-  summarise(n_months = n_distinct(month[!is.na(`observed mean`)]), .groups = "drop") %>%
+  dplyr::group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
+  dplyr::summarise(n_months = n_distinct(month[!is.na(`observed mean`)]), .groups = "drop") %>%
   dplyr::filter(n_months >= 6 | SiteID == "GB0048R") %>% # TAKE CARE OF THIS FILTER. Here is the number of months with available measurements >=6 filter, EXCEPT FOR EMEP GB SITE
   ungroup() %>%
   dplyr::select(-n_months) %>%
@@ -657,8 +664,8 @@ yearly_filtered_results_variables_2 <- full_results_2 %>%
     pollutant == "RM" ~ "RM original",
     TRUE ~ pollutant
   )) %>%
-  group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
-  summarise(
+  dplyr::group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
+  dplyr::summarise(
     observed_mean = mean(`observed mean`, na.rm = TRUE),
     observed_std = mean(`observed std`, na.rm = TRUE),
     simulated_mean = mean(`simulated mean`, na.rm = TRUE),
@@ -717,7 +724,8 @@ yearly_filtered_results_variables_2 <- full_results_2 %>%
     "Auchencorth Moss (Europe)",
     "Waldhof (Europe)",
     "Hedo (E. Asia)",
-    "Oga (E. Asia)"))) %>%
+    "Oga (E. Asia)",
+    "Amsterdam Island (Indian Ocean)"))) %>%
   mutate(pollutant = factor(pollutant, levels = c(
     "GOM original observed",
     "GOM corrected observed",
@@ -734,10 +742,10 @@ yearly_filtered_results_variables_2 <- full_results_2 %>%
 period_filtered_results <- dplyr::filter(full_results, !(pollutant %in% c("GEM", "WetDep")) & SiteID != "HI00") %>%
   mutate(year = year(time),
          month = month(time)) %>%
-  group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
-  summarise(n_months = n_distinct(month), .groups = "drop") %>%
+  dplyr::group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
+  dplyr::summarise(n_months = n_distinct(month), .groups = "drop") %>%
   dplyr::filter(n_months >= 6 | SiteID == "GB0048R") %>% # TAKE CARE OF THIS FILTER. Here is the number of months with available measurements >=6 filter, EXCEPT FOR EMEP GB SITE
-  ungroup() %>%
+  dplyr::ungroup() %>%
   dplyr::select(-n_months) %>%
   inner_join(
     full_results %>% mutate(year = year(time)),
@@ -748,8 +756,8 @@ period_filtered_results <- dplyr::filter(full_results, !(pollutant %in% c("GEM",
     pollutant == "RM" ~ "RM original",
     TRUE ~ pollutant
   )) %>%
-  group_by(SiteID, SiteName, Site_class, lon, lat, pollutant) %>%
-  summarise(
+  dplyr::group_by(SiteID, SiteName, Site_class, lon, lat, pollutant) %>%
+  dplyr::summarise(
     observed_mean = mean(`observed mean`, na.rm = TRUE),
     observed_std = mean(`observed std`, na.rm = TRUE),
     simulated_mean = mean(`simulated mean`, na.rm = TRUE),
@@ -784,6 +792,7 @@ period_filtered_results <- dplyr::filter(full_results, !(pollutant %in% c("GEM",
     SiteName == "Oga" ~ "E. Asia",
     SiteName == "Waldhof" ~ "Europe",
     SiteName == "Auchencorth Moss" ~ "Europe",
+    SiteName == "Amsterdam Island" ~ "Indian Ocean"
     TRUE ~ "N. America")) %>%
   mutate(SiteName = factor(SiteName, levels = c(
     "Alert",
@@ -813,7 +822,8 @@ period_filtered_results <- dplyr::filter(full_results, !(pollutant %in% c("GEM",
     "Auchencorth Moss",
     "Waldhof",
     "Hedo",
-    "Oga"))) %>%
+    "Oga",
+    "Amsterdam Island"))) %>%
   mutate(pollutant = factor(pollutant, levels = c(
     "GOM original observed",
     "GOM corrected observed",
@@ -839,19 +849,20 @@ period_filtered_results <- dplyr::filter(full_results, !(pollutant %in% c("GEM",
   mutate(x_position = NA) %>%
   mutate(x_position = case_when(
     continent == "N. America" ~ 11,
-    continent == "Europe" ~ 21.5,
+    continent == "Europe" ~ 22,
     continent == "E. Asia" ~ 24,
+    continent == "Indian Ocean" ~ 25,
     TRUE ~ x_position
   ))
 
 annotation_df <- period_filtered_results %>%
-  group_by(species) %>%
-  summarise(y_position = ((min(mean) + max(mean))/1.5)) %>%
-  ungroup()
+  dplyr::group_by(species) %>%
+  dplyr::summarise(y_position = ((min(mean) + max(mean))/1.5)) %>%
+  dplyr::ungroup()
 
 background_df <- period_filtered_results %>%
-  group_by(continent) %>%
-  summarise(
+  dplyr::group_by(continent) %>%
+  dplyr::summarise(
     xmin = min(seq_along(unique(SiteName))) - 0.5,
     xmax = max(seq_along(unique(SiteName))) + 0.5,
     .groups = "drop"
@@ -865,8 +876,8 @@ period_filtered_results <- period_filtered_results %>%
 
 full_results_excel <- full_results %>%
   #filter(SiteName != "Birmingham" & SiteName != "Salt Lake City") %>%
-  group_by(pollutant) %>%
-  summarise(mean_bias = mean(((`simulated mean` - `observed mean`)/`simulated mean`)*100),
+  dplyr::group_by(pollutant) %>%
+  dplyr::summarise(mean_bias = mean(((`simulated mean` - `observed mean`)/`simulated mean`)*100),
          pearson_corr = cor(`observed mean`, `simulated mean`, method = "pearson", use = "complete.obs"),
          r_squared = summary(lm(`observed mean` ~ `simulated mean`))$r.squared,
          mean_simulated = mean(`simulated mean`),
@@ -876,6 +887,43 @@ full_results_excel <- full_results %>%
   dplyr::filter(pollutant != "PBM")
 
 # write.csv(full_results_excel, "results.csv", row.names = FALSE)
+
+# Modelling data grouped by IPCC regions and continents, statistics
+IPCC <- read_sf(path_IPCC_shapefile) %>% 
+  st_transform(crs = 4326)
+
+GOM_by_IPCC_region <- simulated_GOM_mean_df %>% 
+  st_as_sf(coords = c("lon", "lat"), crs = 4326) %>% 
+  st_join(IPCC, join = st_intersects)
+
+RM_by_IPCC_region <- simulated_RM_mean_df %>% 
+  st_as_sf(coords = c("lon", "lat"), crs = 4326) %>% 
+  st_join(IPCC, join = st_intersects)
+
+GOM_IPCC_grouped <- GOM_by_IPCC_region %>% 
+  st_drop_geometry() %>% 
+  group_by(Continent, Type, Name, Acronym) %>% 
+  summarise(mean_GOM = mean(simulated_mean, na.rm = TRUE),
+            sd_GOM = sd(simulated_mean, na.rm = TRUE),
+            median_GOM = median(simulated_mean, na.rm = TRUE),
+            Q1 = quantile(simulated_mean, 0.25, na.rm = TRUE),
+            Q3 = quantile(simulated_mean, 0.75, na.rm = TRUE)) %>% 
+  dplyr::filter(!is.na(Acronym))
+
+RM_IPCC_grouped <- RM_by_IPCC_region %>% 
+  st_drop_geometry() %>% 
+  group_by(Continent, Type, Name, Acronym) %>% 
+  summarise(mean_RM = mean(simulated_mean, na.rm = TRUE),
+            sd_RM = sd(simulated_mean, na.rm = TRUE),
+            median_RM = median(simulated_mean, na.rm = TRUE),
+            Q1_RM = quantile(simulated_mean, 0.25, na.rm = TRUE),
+            Q3_RM = quantile(simulated_mean, 0.75, na.rm = TRUE)) %>% 
+  dplyr::filter(!is.na(Acronym))
+
+IPCC_grouped <- GOM_IPCC_grouped %>% 
+  left_join(dplyr::select(RM_IPCC_grouped, Acronym, mean_RM, sd_RM, median_RM, Q1_RM, Q3_RM), by = "Acronym")
+
+#write.csv(IPCC_grouped, "results_IPCC.csv", row.names = FALSE)
 
 ###################################################################
 #########      ENSEMBLE RM PLOTS         ##########################
@@ -1025,14 +1073,14 @@ dev.off()
 # Whole period BARGRAPH
 # ALL
 p5 <- ggplot() +
-  geom_rect(data = data.frame(x = 1), xmin = 0, xmax = 20.5, ymin = -Inf, ymax = +Inf, fill = "blue", alpha = 0.1, inherit.aes = FALSE) +
-  geom_rect(data = data.frame(x = 1), xmin = 20.5, xmax = 22.5, ymin = -Inf, ymax = +Inf, fill = "red", alpha = 0.1, inherit.aes = FALSE) +
-  geom_rect(data = data.frame(x = 1), xmin = 22.5, xmax = +Inf, ymin = -Inf, ymax = +Inf, fill = "yellow", alpha = 0.1, inherit.aes = FALSE) +
+  geom_rect(data = data.frame(x = 1), xmin = 0, xmax = 21.5, ymin = -Inf, ymax = +Inf, fill = "blue", alpha = 0.1, inherit.aes = FALSE) +
+  geom_rect(data = data.frame(x = 1), xmin = 21.5, xmax = 23.5, ymin = -Inf, ymax = +Inf, fill = "red", alpha = 0.1, inherit.aes = FALSE) +
+  geom_rect(data = data.frame(x = 1), xmin = 23.5, xmax = +Inf, ymin = -Inf, ymax = +Inf, fill = "yellow", alpha = 0.1, inherit.aes = FALSE) +
   geom_col(data = dplyr::filter(period_filtered_results, type == "simulated"), aes(x = SiteName, y = mean), width = 0.7) +
   geom_errorbar(data = dplyr::filter(period_filtered_results, type == "simulated"), aes(x = SiteName, ymin = mean - std, ymax = mean + std), width = 0.6) +
   geom_point(data = dplyr::filter(period_filtered_results, type == "observed"), aes(SiteName, y = mean, color = is.corrected, shape = Site_class), size = 1.5) +
-  geom_vline(xintercept = 20.5) +
-  geom_vline(xintercept = 22.5) +
+  geom_vline(xintercept = 21.5) +
+  geom_vline(xintercept = 23.5) +
   geom_text(data = dplyr::filter(period_filtered_results), aes(x = x_position, y = y_position, label = continent),
             angle = 90, size = 2.5, check_overlap = TRUE) + 
   scale_color_manual(values = c("#2c7fb8", "#d95f0e")) +
@@ -1591,6 +1639,12 @@ model_sf_TotDep_DIFFERENCE <- st_as_sf(binned_data_model_TotDep_DIFFERENCE, coor
 rivers_sf <- read_sf(path_rivers_shapefile) %>%
   st_transform(crs = crsROBINSON)
 
+# Extra shapefile for the boundaries of the IPCC regions
+IPCC_sf <- read_sf(path_IPCC_shapefile) %>%
+  st_transform(crs = crsROBINSON)
+IPCC_labels <- IPCC_sf %>%
+  st_point_on_surface()  
+
 # EMEP shapefile for polygons and then MATCH (join) the polygons with model data by the closest neighbor (there are more polygons than data)
 EMEP_sf <- read_sf(path_polygons_shapefile) %>%
   st_set_crs(4326) %>%
@@ -1619,6 +1673,25 @@ axis_labels_totdep_DIFFERENCE = formatC(custom_breaks_totdep_DIFFERENCE[2:(lengt
 
 
 # Plot and save the plots
+p_map_IPCC <- ggplot() +
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
+  geom_sf(data = IPCC_sf, fill = "grey85", color = "white", alpha = 0.8, linewidth = 0.4) +
+  geom_sf_text(data = IPCC_labels, aes(label = Acronym), size = 1.5, fontface = "bold", color = "black") +
+  theme(axis.title = element_blank(),
+        axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        panel.background = element_blank())
+
+p_map_IPCC
+
+png(paste0(path_figures, "/IPCC_map.png"), width = 120, height = 110, units = "mm", res = dpi_set)
+p_map_IPCC
+dev.off()
+if (figure_type == "png") {
+  knitr::plot_crop(paste0(path_figures, "/IPCC_map.png"))
+}
+
 p_map_GEM <- ggplot() +
   geom_sf(data = polygons_sf_GEM, aes(fill = bins, color = bins)) +
   geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
@@ -1674,18 +1747,11 @@ p_map_GOM <- ggplot() +
 
 p_map_GOM
 
-png(paste0(path_figures, "/GOM_ensemble_map_NEW.png"), width = 120, height = 110, units = "mm", res = 1500)
+png(paste0(path_figures, "/GOM_ensemble_map_IPCC.png"), width = 120, height = 110, units = "mm", res = 1500)
 p_map_GOM
 dev.off()
 if (figure_type == "png") {
-  knitr::plot_crop(paste0(path_figures, "/GOM_ensemble_map_NEW.png"))
-}
-
-png(paste0(path_figures, "/GEM_ensemble_map_NEW.png"), width = 120, height = 110, units = "mm", res = dpi_set)
-p_map_GEM
-dev.off()
-if (figure_type == "png") {
-  knitr::plot_crop(paste0(path_figures, "/GEM_ensemble_map_NEW.png"))
+  knitr::plot_crop(paste0(path_figures, "/GOM_ensemble_map_IPCC.png"))
 }
 
 p_map_GOM_DIFFERENCE <- ggplot() +
@@ -1722,11 +1788,11 @@ p_map_RM <- ggplot() +
 
 p_map_RM
 
-png(paste0(path_figures, "/RM_ensemble_map_NEW.png"), width = 120, height = 110, units = "mm", res = 1500)
+png(paste0(path_figures, "/RM_ensemble_map_IPCC.png"), width = 120, height = 110, units = "mm", res = 1500)
 p_map_RM
 dev.off()
 if (figure_type == "png") {
-  knitr::plot_crop(paste0(path_figures, "/RM_ensemble_map_NEW.png"))
+  knitr::plot_crop(paste0(path_figures, "/RM_ensemble_map_IPCC.png"))
 }
 
 p_map_RM_DIFFERENCE <- ggplot() +
