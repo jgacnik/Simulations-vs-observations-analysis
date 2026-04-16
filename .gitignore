@@ -1,0 +1,17 @@
+data/BASE_mean_vmrhg2_2010-2020.nc
+data/BASE_mean_vmrhgp_2010-2020.nc
+data/BASE_std_vmrhg2_2010-2020.nc
+data/BASE_std_vmrhgp_2010-2020.nc
+data/BASE_std_vmrrm_2010-2020.nc
+data/Beltsville_humidity_2009_2024.txt
+data/Beltsville_mercury_2009_2024.csv
+data/Beltsville_ozone_2009_2024.csv
+data/Mauna_Loa_humidity_2010_2022.txt
+data/Mauna_Loa_mercury_2010_2022.csv
+data/Mauna_Loa_ozone_2010_2022.csv
+data/Mauna_Loa_HYS_df_2012.csv
+data/Mauna_Loa_HYS_df_2012.rds
+data/Mauna_Loa_HYS_df_2019.csv
+data/Mauna_Loa_HYS_df_2019.rds
+figures/*.png
+tables/*.csv

@@ -1,12 +1,50 @@
 #################################################################################
-# ANALYSIS AND VISUALIZATION OF NETCDF MODEL OUTPUTS & TEXTFILE OBSERVATIONS DATA
-# DATA USED: MODEL ENSEMBLE DATA
+# ANALYSIS AND VISUALIZATION OF NETCDF MODEL OUTPUTS & OBSERVATIONS DATA
+# DATA USED: MODEL ENSEMBLE DATA - MCHgMAP ENSEMBLE, RM OBSERVATIONS
 # AUTHOR: JAN GAČNIK, MAY 2025
 # R version: 4.4.2
 #################################################################################
 
-# Install required packages, if they are missing
-required_packages <- c("rstudioapi", "readxl", "data.table", "RANN", "tidyverse", "rlang", "rnaturalearth", "rnaturalearthdata", "devtools", "sf", "ncdf4", "magick", "lwgeom", "knitr")
+#################################################################################
+# Define paths, filenames, and parameters needed for analysis
+#################################################################################
+path_scripts <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/scripts"
+path_data <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/data"
+path_figures <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/figures"
+path_tables <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/tables"
+path_polygons_shapefile <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/geia(1x1).shp"
+path_rivers_shapefile <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/MajorRivers.shp"
+path_IPCC_shapefile <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/IPCC-WGI-reference-regions-v4.shp"
+
+model_filenames <- c(
+  "1" = "BASE_mean_vmrhg2_2010-2020.nc", # This should be mean GOM ensemble filename
+  "2" = "BASE_mean_vmrhgp_2010-2020.nc", # This should be mean PBM ensemble filename
+  "3" = "BASE_std_vmrhg2_2010-2020.nc", # This should be st. dev. GOM ensemble filename
+  "4" = "BASE_std_vmrhgp_2010-2020.nc", # This should be st. dev. PBM ensemble filename
+  "5" = "BASE_std_vmrrm_2010-2020.nc" # This should be st. dev. RM ensemble filename
+)
+
+measurements_filename <- "Supplementary_datasets.xlsx"
+matched_filename <- "Observations_matched_sites.csv"
+figure_type <- "png"
+dpi_set <- 300
+custom_breaks_RM <- c(0, 5, 10, 15, 20, 30, 50, 70, 1e6)
+unit_equation <- 8832793013344000
+map_set <- "coastline"
+palette_map <- c("#bbcafe", "#61b1fe", "#007ff9", "#00ff00", "#ffff00", "#ffbf00", "#ff0000", "#820000")
+palette_biases_yearly <- c("#67001F", "#B2182B", "#D6604D", "#F4A582", "#FDDBC7", "#FFFFFF", "#D1E5F0", "#92C5DE", "#4393C3", "#2166AC", "#053061")
+palette_biases_period <- c("#f8766d", "#00bfc4")
+
+# Derived paths
+model_ids <- as.integer(names(model_filenames)) %>% sort()
+for (id in names(model_filenames)) {
+  assign(paste0("path_model_", id), file.path(path_data, model_filenames[[id]]))
+}
+path_measurements_rm <- file.path(path_data, measurements_filename)
+path_matched         <- file.path(path_data, matched_filename)
+
+# Install required packages, if they are missing (DO THIS STEP ONLY THE FIRST TIME)
+required_packages <- c("readxl", "data.table", "RANN", "tidyverse", "rlang", "rnaturalearth", "rnaturalearthdata", "devtools", "sf", "ncdf4", "magick", "lwgeom", "knitr")
 install.packages(setdiff(required_packages, rownames(installed.packages())), dependencies = TRUE, repos = "https://cloud.r-project.org")
 lapply(c("devtools"),require, character.only = TRUE)
 if (!requireNamespace("rnaturalearthhires", quietly = TRUE)) {
@@ -14,55 +52,14 @@ if (!requireNamespace("rnaturalearthhires", quietly = TRUE)) {
 }
 
 # Load required packages and functions for the current session
-lapply(c("rstudioapi", "readxl", "data.table", "RColorBrewer", "RANN", "tidyverse", "rlang","rnaturalearth", "rnaturalearthdata", "rnaturalearthhires", "devtools", "sf","ncdf4", "magick", "knitr"), require, character.only = TRUE)
-setwd(dirname(rstudioapi::getSourceEditorContext()$path))
+lapply(c("readxl", "data.table", "RColorBrewer", "RANN", "tidyverse", "rlang","rnaturalearth", "rnaturalearthdata", "rnaturalearthhires", "devtools", "sf","ncdf4", "magick", "knitr"), require, character.only = TRUE)
+
+# Set the directory where scripts are located and read functions
+setwd(path_scripts)
 source("Functions.R")
 
-# Read parameters from parameters.txt
-params <- read.table("parameters.txt", 
-                     sep = "", 
-                     quote = "\"", 
-                     header = FALSE, 
-                     stringsAsFactors = FALSE, 
-                     strip.white = TRUE, 
-                     fill = TRUE, 
-                     col.names = c("PARAMETER", "VALUE"),
-                     comment.char = "", 
-                     check.names = FALSE) %>%
-  pivot_wider(names_from = PARAMETER, values_from = VALUE)
-
-# Convert parameters to their correct types
-model_keys <- grep("^model_filename_\\d+$", names(params), value = TRUE)
-model_ids <- as.integer(sub("model_filename_", "", model_keys)) %>%
-  sort()
-path <-  params$path_scripts
-path_data <- params$path_data
-path_figures <- params$path_figures
-path_polygons_shapefile <- params$path_polygons_shapefile
-path_rivers_shapefile <- params$path_rivers_shapefile
-path_IPCC_shapefile <- params$path_IPCC_shapefile
-measurements_filename <- params$measurements_filename
-years_filename <- params$years_filename
-matched_filename <- params$matched_filename
-figure_filename <- params$figure_filename
-figure_type <- params$figure_type
-dpi_set <- as.numeric(params$dpi_set)
-map_set <- parse_vector(params$map_set)
-unit_equation <- as.numeric(params$unit_equation)
-palette_map <- parse_vector(params$palette_map)
-palette_biases_yearly <- parse_vector(params$palette_biases_yearly)
-palette_biases_period <- parse_vector(params$palette_biases_period)
-custom_breaks_RM <- parse_vector(params$custom_breaks_RM, type = "numeric")
-for (key in model_keys) {
-  id <- sub("model_filename_", "", key)
-  assign(paste0("path_model_", id), file.path(path_data, params[[key]]))
-}
-path_measurements_rm <- file.path(path_data, measurements_filename)
-path_matched <- file.path(path_data, matched_filename)
-path_figure <- file.path(path_figures, paste(figure_filename,".",figure_type, sep = ""))
-
 ####################################################################
-# MODEL ENSEMBLE FILES #
+# MODEL ENSEMBLE FILE READING 
 ####################################################################
 # Define model IDs and corresponding output variable names
 model_ids_ensemble <- c(1, 2, 3, 4, 5)
@@ -91,42 +88,36 @@ for (i in seq_along(model_ids_ensemble)) {
 list2env(model_data_list_ensemble, envir = .GlobalEnv)
 
 ####################################################################
-# OBSERVATIONS FILES #
+# OBSERVATIONS
 ####################################################################
-observations <- read.csv(file = path_measurements_rm) %>%
-  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument", "Mauna Loa"))) %>% # MAUNA LOA TAKEN OUT DUE TO ABNORMALLY HIGH VALUES - ELEVATED SITE
-  dplyr::rename(lon = Longitude, lat = Latitude, time = month) %>% 
-  mutate(time = as.Date(time, format = "%m/%d/%Y"))
+observation_renamed <- read_xlsx(path = path_measurements_rm, sheet = "RM denuder") %>% 
+  dplyr::rename("Site_class" = SiteClass,
+                "SiteID" = SiteCode,
+                "mean_GOM" = `GOM [pg/m3]`,
+                "mean_GOM_corrected" = `GOM corrected`,
+                "mean_PBM" = `PBM [pg/m3]`,
+                "mean_RM" = `RM [pg/m3]`,
+                "mean_RM_corrected" = `RM corrected`,
+                "O3" = `Ozone [ppb]`,
+                "GOM_underestimation_factor" = `GOM underestimation factor`,
+                "Specific_humidity" = `Specific humidity [g/kg]`,
+                "time" = Date) %>% 
+  mutate(time = as.Date(time, format = "%m/%d/%Y"),
+         std_GOM = NA_real_,
+         std_PBM = NA_real_,
+         std_RM = NA_real_)
 
-anova_result <- aov(GOM_underestimation_factor ~ Site_class, data = observations %>% mutate(Site_class = case_when(
-  SiteName == "Mauna Loa" ~ "H",
-  SiteName == "Japan - Cape Hedo" ~ "R",
-  SiteName == "Japan - Oga" ~ "R",
-  SiteName == "Alert" ~ "I",
-  SiteID == "DE0002R" ~ "R",
-  SiteID == "GB0048R" ~ "R",
-  SiteID == "AMS" ~ "I",
-  TRUE ~ Site_class
-)))
+observations <- observation_renamed %>% 
+  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument", "Mauna Loa"))) %>%  # MAUNA LOA TAKEN OUT DUE TO ABNORMALLY HIGH VALUES - ELEVATED SITE
+  dplyr::rename("lon" = Longitude,
+                "lat" = Latitude)
+  
+anova_result <- aov(GOM_underestimation_factor ~ Site_class, data = observation_renamed)
 
-observations_per_sitetype_stats <- read.csv(file = path_measurements_rm) %>% 
+observations_per_sitetype_stats <- observation_renamed %>% 
   dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument"))) %>% # Filter out where 2 instruments
-  mutate(Site_class = case_when(
-    SiteName == "Mauna Loa" ~ "H",
-    SiteName == "Japan - Cape Hedo" ~ "R",
-    SiteName == "Japan - Oga" ~ "R",
-    SiteName == "Alert" ~ "I",
-    SiteID == "DE0002R" ~ "R",
-    SiteID == "GB0048R" ~ "R",
-    SiteID == "AMS" ~ "I",
-    TRUE ~ Site_class
-  )) %>% 
-  #mutate(Site_class = case_when(
-  #  Site_class == "R" | Site_class == "I" ~ "R/I",
-  #  TRUE ~ Site_class
-  #)) %>% 
-  group_by(Site_class) %>% 
-  summarise(n_observations = length(unique(SiteName)),
+  dplyr::group_by(Site_class) %>% 
+  dplyr::summarise(n_observations = length(unique(SiteName)),
             median_bias_factor = median(GOM_underestimation_factor, na.rm = TRUE),
             Q1_bias_factor = quantile(GOM_underestimation_factor, 0.25, na.rm = TRUE),
             Q3_bias_factor = quantile(GOM_underestimation_factor, 0.75, na.rm = TRUE),
@@ -137,18 +128,8 @@ observations_per_sitetype_stats <- read.csv(file = path_measurements_rm) %>%
             Q1_GOM_corrected = quantile(mean_GOM_corrected, 0.25, na.rm = TRUE),
             Q3_GOM_corrected = quantile(mean_GOM_corrected, 0.75, na.rm = TRUE))
 
-observations_per_site_stats <- read.csv(file = path_measurements_rm) %>% 
+observations_per_site_stats <- observation_renamed %>% 
   dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument"))) %>% # Filter out where 2 instruments
-  mutate(Site_class = case_when(
-    SiteName == "Mauna Loa" ~ "H",
-    SiteName == "Japan - Cape Hedo" ~ "R",
-    SiteName == "Japan - Oga" ~ "R",
-    SiteName == "Alert" ~ "I",
-    SiteID == "DE0002R" ~ "R",
-    SiteID == "GB0048R" ~ "R",
-    SiteID == "AMS" ~ "I",
-    TRUE ~ Site_class
-  )) %>% 
   mutate(Site_class = case_when(
     Site_class == "R"  ~ "Rural",
     Site_class == "U"  ~ "Urban",
@@ -163,21 +144,20 @@ observations_per_site_stats <- read.csv(file = path_measurements_rm) %>%
     TRUE ~ "North America"
   )) %>% 
   group_by(SiteName) %>% 
-  summarise(Site_class = unique(Site_class),
-            Region = unique(Region),
-            n_observations = length(SiteName),
-            median_bias_factor = median(GOM_underestimation_factor, na.rm = TRUE),
-            Q1_bias_factor = quantile(GOM_underestimation_factor, 0.25, na.rm = TRUE),
-            Q3_bias_factor = quantile(GOM_underestimation_factor, 0.75, na.rm = TRUE),
-            median_GOM = median(mean_GOM, na.rm = TRUE),
-            Q1_GOM = quantile(mean_GOM, 0.25, na.rm = TRUE),
-            Q3_GOM = quantile(mean_GOM, 0.75, na.rm = TRUE),
-            median_GOM_corrected = median(mean_GOM_corrected, na.rm = TRUE),
-            Q1_GOM_corrected = quantile(mean_GOM_corrected, 0.25, na.rm = TRUE),
-            Q3_GOM_corrected = quantile(mean_GOM_corrected, 0.75, na.rm = TRUE))
+  dplyr::summarise(Site_class = unique(Site_class),
+                   Region = unique(Region),
+                   median_bias_factor = median(GOM_underestimation_factor, na.rm = TRUE),
+                   Q1_bias_factor = quantile(GOM_underestimation_factor, 0.25, na.rm = TRUE),
+                   Q3_bias_factor = quantile(GOM_underestimation_factor, 0.75, na.rm = TRUE),
+                   median_GOM = median(mean_GOM, na.rm = TRUE),
+                   Q1_GOM = quantile(mean_GOM, 0.25, na.rm = TRUE),
+                   Q3_GOM = quantile(mean_GOM, 0.75, na.rm = TRUE),
+                   median_GOM_corrected = median(mean_GOM_corrected, na.rm = TRUE),
+                   Q1_GOM_corrected = quantile(mean_GOM_corrected, 0.25, na.rm = TRUE),
+                   Q3_GOM_corrected = quantile(mean_GOM_corrected, 0.75, na.rm = TRUE))
 
-#write.csv(observations_per_sitetype_stats, file = "Supplemental_table_sitetype_stats.csv", row.names = FALSE)
-#write.csv(observations_per_site_stats, file = "Supplemental_table_site_stats.csv", row.names = FALSE)
+write.csv(observations_per_sitetype_stats, file = file.path(path_tables,"Supplemental_table_sitetype_stats.csv"), row.names = FALSE)
+write.csv(observations_per_site_stats, file = file.path(path_tables,"Supplemental_table_site_stats.csv"), row.names = FALSE)
 
 ####################################################################
 # START OF MAKING A MATCHED OBSERVATION-SIMULATION PAIRS DATAFRAME #
@@ -187,7 +167,7 @@ time_converted <- as.Date(origin_date + days(time))
 
 ###################################################################
 #########     ENSEMBLE      #######################################
-#########       GOM         #######################################
+#########        RM         #######################################
 ###################################################################
 simulated_GOM_mean <- (GOM_raw) * unit_equation
 simulated_GOM_std <- (GOM_std) * unit_equation
@@ -205,7 +185,6 @@ simulated_RM_mean_df <- expand_simulation(as.vector(simulated_RM_mean), lon, lat
 simulated_RM_std_df <- expand_simulation(as.vector(simulated_RM_std), lon, lat, time)
 
 # Merge simulated mean with simulated std.
-# Again a bit different for WetDep since the data needs to be in yearly format to match yearly observations
 simulations_GOM <- left_join(simulated_GOM_mean_df, simulated_GOM_std_df)
 simulations_PBM <- left_join(simulated_PBM_mean_df, simulated_PBM_std_df)
 simulations_RM <- left_join(simulated_RM_mean_df, simulated_RM_std_df)
@@ -224,12 +203,12 @@ RM_observations_matched <- bind_rows(RM_observations_matched) %>%
   mutate(time = as.Date(time))
 
 ###################################################################
-#########     FINAL JOIN  ENSEMBLE RM   ###########################
+#########     FINAL JOIN ALL RM         ###########################
 ###################################################################
 # Merge the matched data frames
 full_results <- GOM_observations_matched %>%
-  full_join(PBM_observations_matched, by = c("SiteID", "SiteName", "Site_class", "time", "lon", "lat", "mean_GOM", "mean_PBM", "mean_RM", "std_GOM", "std_PBM", "std_RM", "O3", "pressure_modelled", "ozone_modelled", "specific_humidity", "GOM_underestimation_factor", "mean_GOM_corrected", "mean_RM_corrected")) %>%
-  full_join(RM_observations_matched, by = c("SiteID", "SiteName", "Site_class", "time", "lon", "lat", "mean_GOM", "mean_PBM", "mean_RM", "std_GOM", "std_PBM", "std_RM", "O3", "pressure_modelled", "ozone_modelled", "specific_humidity", "GOM_underestimation_factor", "mean_GOM_corrected", "mean_RM_corrected")) %>%
+  full_join(PBM_observations_matched, by = c("SiteID", "SiteName", "Site_class", "time", "lon", "lat", "mean_GOM", "mean_PBM", "mean_RM", "std_GOM", "std_PBM", "std_RM", "O3", "GOM_underestimation_factor", "mean_GOM_corrected", "mean_RM_corrected")) %>%
+  full_join(RM_observations_matched, by = c("SiteID", "SiteName", "Site_class", "time", "lon", "lat", "mean_GOM", "mean_PBM", "mean_RM", "std_GOM", "std_PBM", "std_RM", "O3", "GOM_underestimation_factor", "mean_GOM_corrected", "mean_RM_corrected")) %>%
   mutate(Year = year(time)) %>%
   dplyr::rename("mean_GOM_observed" = mean_GOM,
          "mean_PBM_observed" = mean_PBM,
@@ -245,15 +224,6 @@ full_results <- GOM_observations_matched %>%
          "std_RM corrected_simulated" = std_RM_simulated,
          "std_GOM corrected_observed" = std_GOM_observed,
          "std_RM corrected_observed" = std_RM_observed) %>%
-  mutate(Site_class = case_when(
-    SiteID == "Hedo" ~ "R",
-    SiteID == "Oga" ~ "R",
-    SiteName == "Alert" ~ "I",
-    SiteID == "DE0002R" ~ "R",
-    SiteID == "GB0048R" ~ "R",
-    SiteID == "AMS" ~ "I",
-    TRUE ~ Site_class
-  )) %>%
   arrange(SiteName) %>%
   pivot_longer(cols = starts_with(c("mean_", "std_")), 
                names_to = c("stat", "pollutant", "measure"), 
@@ -283,72 +253,36 @@ date_site_grid <- bind_rows(
 ) %>% distinct() %>%
   left_join(matched_unique %>% dplyr::select(SiteID, SiteName, lat, lon, Site_class), by = "SiteID")
 
-full_results_2 <- date_site_grid %>%
-  left_join(GOM_observations_matched %>%
-              dplyr::select(-c("SiteName", "Site_class", "lon", "lat")),
-            by = c("SiteID", "time")) %>%
-  left_join(PBM_observations_matched %>%
-              dplyr::select("SiteID", "time", "mean_PBM_simulated", "std_PBM_simulated"), 
-            by = c("SiteID", "time")) %>%
-  left_join(RM_observations_matched %>%
-              dplyr::select("SiteID", "time", "mean_RM_simulated", "std_RM_simulated"), 
-            by = c("SiteID", "time")) %>%
-  dplyr::mutate(Year = year(time)) %>%
-  dplyr::rename("mean_GOM_observed" = mean_GOM,
-         "mean_PBM_observed" = mean_PBM,
-         "mean_RM_observed" = mean_RM,
-         "mean_GOM corrected_observed" = mean_GOM_corrected,
-         "mean_RM corrected_observed" = mean_RM_corrected,
-         "std_GOM_observed" = std_GOM,
-         "std_PBM_observed" = std_PBM,
-         "std_RM_observed" = std_RM) %>%
-  mutate("mean_GOM corrected_simulated" = mean_GOM_simulated,
-         "mean_RM corrected_simulated" = mean_RM_simulated,
-         "std_GOM corrected_simulated" = std_GOM_simulated,
-         "std_RM corrected_simulated" = std_RM_simulated,
-         "std_GOM corrected_observed" = std_GOM_observed,
-         "std_RM corrected_observed" = std_RM_observed) %>%
-  mutate(Site_class = case_when(
-    SiteID == "Hedo" ~ "R",
-    SiteID == "Oga" ~ "R",
-    SiteName == "Alert" ~"I",
-    SiteID == "DE0002R" ~ "R",
-    SiteID == "GB0048R" ~ "R",
-    SiteID == "AMS" ~ "I",
-    TRUE ~ Site_class
-  )) %>%
-  arrange(SiteName) %>%
-  pivot_longer(cols = starts_with(c("mean_", "std_")), 
-               names_to = c("stat", "pollutant", "measure"), 
-               names_sep = "_",
-               values_to = "value") %>%
-  semi_join(matched_for_filter, by = "SiteID") %>%
-  pivot_wider(names_from = c("stat", "measure"),
-              values_from = value,
-              names_glue = "{measure} {stat}")
-
 full_results_summary <- full_results %>%
-  #filter(SiteName != "Birmingham" & SiteName != "Salt Lake City") %>%
   mutate(Site_class = case_when(
-    Site_class == "U" ~ "Urban",
-    Site_class == "I" ~ "Rural/isolated",
-    Site_class == "S" ~ "Suburban",
-    Site_class == "R" ~ "Rural/isolated",
+    Site_class == "Isolated" ~ "Rural/isolated",
+    Site_class == "Rural" ~ "Rural/isolated",
     TRUE ~ Site_class
   )) %>%
-  dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>% # TAKE CARE OF THIS FILTER
+  dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>%  # Filter applied correctly
   dplyr::group_by(pollutant) %>%
-  mutate(mean_bias = ((mean(`simulated mean`, na.rm = TRUE) - mean(`observed mean`, na.rm = TRUE))/mean(`observed mean`, na.rm = TRUE))*100,
-         pearson_corr = cor(`observed mean`, `simulated mean`, method = "pearson", use = "complete.obs"),
-         r_squared = summary(lm(`observed mean` ~ `simulated mean`))$r.squared,
+  dplyr::summarise(
+    mean_bias = ((mean(`simulated mean`, na.rm = TRUE) - mean(`observed mean`, na.rm = TRUE)) / mean(`observed mean`, na.rm = TRUE)) * 100,
+    pearson_corr = cor(`observed mean`, `simulated mean`, method = "pearson", use = "complete.obs"),
+    r_squared = summary(lm(`observed mean` ~ `simulated mean`))$r.squared,
+    .groups = "drop"  # Dropping grouping after summarising
   ) %>%
-  dplyr::ungroup() %>%
+  dplyr::left_join(full_results %>%  # Join back to original dataset for remaining operations
+                     dplyr::select(SiteID, SiteName, Site_class, lon, lat, pollutant, `observed mean`, `observed std`, `simulated mean`, `simulated std`), 
+                   by = "pollutant") %>%
+  mutate(Site_class = case_when(
+    Site_class == "Isolated" ~ "Rural/isolated",
+    Site_class == "Rural" ~ "Rural/isolated",
+    TRUE ~ Site_class
+  )) %>%
   dplyr::group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, mean_bias, pearson_corr, r_squared) %>%
   dplyr::summarise(
     observed_mean = mean(`observed mean`, na.rm = TRUE),
     observed_std = mean(`observed std`, na.rm = TRUE),
     simulated_mean = mean(`simulated mean`, na.rm = TRUE),
-    simulated_std = mean(`simulated std`, na.rm = TRUE)) %>%
+    simulated_std = mean(`simulated std`, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
   mutate(type = "",
          species = "") %>%
   mutate(type = ifelse(grepl("corrected", pollutant), "corrected", "original"),
@@ -363,7 +297,7 @@ full_results_summary <- full_results %>%
     pollutant == "RM" ~ "RM original",
     TRUE ~ pollutant
   )) %>%
-  dplyr::filter(species != "PBM")
+  dplyr::filter(species != "PBM" & Site_class != "Urban" & SiteID != "HI00") 
 
 period_filtered_results <- dplyr::filter(full_results, SiteID != "HI00") %>%
   mutate(year = year(time),
@@ -466,18 +400,16 @@ period_filtered_results <- dplyr::filter(full_results, SiteID != "HI00") %>%
   )) %>%
   mutate(is.corrected = factor(is.corrected, levels = c("original value", "corrected value", "simulated value"))) %>%
   mutate(Site_class = case_when(
-    Site_class == "U" ~ "Urban",
-    Site_class == "I" ~ "Rural/isolated",
-    Site_class == "S" ~ "Suburban",
-    Site_class == "R" ~ "Rural/isolated",
+    Site_class == "Isolated" ~ "Rural/isolated",
+    Site_class == "Rural" ~ "Rural/isolated",
     TRUE ~ Site_class
   )) %>%
   mutate(x_position = NA) %>%
   mutate(x_position = case_when(
-    continent == "N. America" ~ 11,
-    continent == "Europe" ~ 22,
-    continent == "E. Asia" ~ 24,
-    continent == "Indian Ocean" ~ 25,
+    continent == "N. America" ~ 10,
+    continent == "Europe" ~ 20,
+    continent == "E. Asia" ~ 22,
+    continent == "Indian Ocean" ~ 24,
     TRUE ~ x_position
   ))
 
@@ -500,7 +432,6 @@ period_filtered_results <- period_filtered_results %>%
   left_join(background_df, by = "continent")
 
 full_results_excel <- full_results %>%
-  #filter(SiteName != "Birmingham" & SiteName != "Salt Lake City") %>%
   dplyr::group_by(pollutant) %>%
   dplyr::summarise(mean_bias = mean(((`simulated mean` - `observed mean`)/`simulated mean`)*100),
          pearson_corr = cor(`observed mean`, `simulated mean`, method = "pearson", use = "complete.obs"),
@@ -511,7 +442,8 @@ full_results_excel <- full_results %>%
          median_observed = median(`observed mean`)) %>%
   dplyr::filter(pollutant != "PBM")
 
-# write.csv(full_results_excel, "results.csv", row.names = FALSE)
+# Save the table for full results
+write.csv(full_results_excel, file = file.path(path_tables,"Bias_results.csv"), row.names = FALSE)
 
 # Modelling data grouped by IPCC regions and continents, statistics
 IPCC <- read_sf(path_IPCC_shapefile) %>% 
@@ -528,8 +460,8 @@ GOM_by_IPCC_region <- simulated_GOM_mean_df %>%
   st_as_sf(coords = c("lon", "lat"), crs = 4326) %>%
   st_transform(8857) %>% # Equal Earth
   st_join(IPCC_fast, join = st_within) %>% 
-  group_by(Continent, Type, Name, Acronym) %>%
-  summarise(mean_GOM = mean(simulated_mean, na.rm = TRUE),
+  dplyr::group_by(Continent, Type, Name, Acronym) %>%
+  dplyr::summarise(mean_GOM = mean(simulated_mean, na.rm = TRUE),
             sd_GOM = sd(simulated_mean, na.rm = TRUE),
             median_GOM = median(simulated_mean, na.rm = TRUE),
             Q1 = quantile(simulated_mean, 0.25, na.rm = TRUE),
@@ -544,7 +476,7 @@ RM_by_IPCC_region <- simulated_RM_mean_df %>%
   st_transform(8857) %>% # Equal Earth
   st_join(IPCC_fast, join = st_within) %>%
   group_by(Continent, Type, Name, Acronym) %>%
-  summarise(mean_RM = mean(simulated_mean, na.rm = TRUE),
+  dplyr::summarise(mean_RM = mean(simulated_mean, na.rm = TRUE),
             sd_RM = sd(simulated_mean, na.rm = TRUE),
             median_RM = median(simulated_mean, na.rm = TRUE),
             Q1_RM = quantile(simulated_mean, 0.25, na.rm = TRUE),
@@ -556,14 +488,15 @@ RM_by_IPCC_region <- simulated_RM_mean_df %>%
 IPCC_grouped <- GOM_by_IPCC_region %>% 
   left_join(dplyr::select(RM_by_IPCC_region, Acronym, mean_RM, sd_RM, median_RM, Q1_RM, Q3_RM), by = "Acronym")
 
-#write.csv(IPCC_grouped, "results_IPCC.csv", row.names = FALSE)
+# Save the IPCC table
+write.csv(IPCC_grouped, file = file.path(path_tables,"IPCC_results.csv"), row.names = FALSE)
 
 ###################################################################
-#########      ENSEMBLE RM PLOTS         ##########################
+###############       RM BIAS PLOTS         #######################
 ###################################################################
 # BIAS PLOTS
 # Plot whole period means and biases
-p2 <- ggplot(data = dplyr::filter(full_results_summary, pollutant %in% c("GOM original", "GOM corrected", "RM original", "RM corrected") & SiteID != "HI00")) +
+bias_plot <- ggplot(data = dplyr::filter(full_results_summary, pollutant %in% c("GOM original", "GOM corrected", "RM original", "RM corrected") & SiteID != "HI00")) +
   geom_abline(slope = 1, intercept = 0) +
   geom_abline(slope = 5, intercept = 0, linetype = 3) +
   geom_abline(slope = 0.2, intercept = 0, linetype = 3) +
@@ -596,21 +529,22 @@ p2 <- ggplot(data = dplyr::filter(full_results_summary, pollutant %in% c("GOM or
         aspect.ratio = 1,
         legend.position = "top")
 
-p2
+bias_plot
 
-png(paste0(path_figures, "/whole_period_biases_RM_NEW.png"), width = 150, height = 130, units = "mm", res = dpi_set)
-print(p2)
+png(paste0(path_figures, "/whole_period_biases_RM.png"), width = 150, height = 130, units = "mm", res = dpi_set)
+print(bias_plot)
 dev.off()
 
 # Whole period BARGRAPH
-# ALL
-p5 <- ggplot() +
-  geom_rect(data = data.frame(x = 1), xmin = 0, xmax = 21.5, ymin = -Inf, ymax = +Inf, fill = "blue", alpha = 0.1, inherit.aes = FALSE) +
-  geom_rect(data = data.frame(x = 1), xmin = 21.5, xmax = 23.5, ymin = -Inf, ymax = +Inf, fill = "red", alpha = 0.1, inherit.aes = FALSE) +
-  geom_rect(data = data.frame(x = 1), xmin = 23.5, xmax = +Inf, ymin = -Inf, ymax = +Inf, fill = "yellow", alpha = 0.1, inherit.aes = FALSE) +
+bargraph_plot <- ggplot() +
+  geom_rect(data = data.frame(x = 1), xmin = 0, xmax = 19.5, ymin = -Inf, ymax = +Inf, fill = "blue", alpha = 0.1, inherit.aes = FALSE) +
+  geom_rect(data = data.frame(x = 1), xmin = 19.5, xmax = 21.5, ymin = -Inf, ymax = +Inf, fill = "red", alpha = 0.1, inherit.aes = FALSE) +
+  geom_rect(data = data.frame(x = 1), xmin = 21.5, xmax = 23.5, ymin = -Inf, ymax = +Inf, fill = "yellow", alpha = 0.1, inherit.aes = FALSE) +
+  geom_rect(data = data.frame(x = 1), xmin = 23.5, xmax = +Inf, ymin = -Inf, ymax = +Inf, fill = "green", alpha = 0.1, inherit.aes = FALSE) +
   geom_col(data = dplyr::filter(period_filtered_results, type == "simulated"), aes(x = SiteName, y = mean), width = 0.7) +
   geom_errorbar(data = dplyr::filter(period_filtered_results, type == "simulated"), aes(x = SiteName, ymin = mean - std, ymax = mean + std), width = 0.6) +
   geom_point(data = dplyr::filter(period_filtered_results, type == "observed"), aes(SiteName, y = mean, color = is.corrected, shape = Site_class), size = 1.5) +
+  geom_vline(xintercept = 19.5) +
   geom_vline(xintercept = 21.5) +
   geom_vline(xintercept = 23.5) +
   geom_text(data = dplyr::filter(period_filtered_results), aes(x = x_position, y = y_position, label = continent),
@@ -635,42 +569,42 @@ p5 <- ggplot() +
         plot.margin = margin(0, 0.1, 0, 0, "cm"),
         legend.position = "top")
 
-p5
+bargraph_plot
 
 png(paste0(path_figures, "/barchart_plot.png"), width = 120, height = 100, units = "mm", res = dpi_set)
-p5
+bargraph_plot
 dev.off()
 
-###############################################
-########   MAP PLOTS   ########################
-###############################################
+###################################################################
+###############       RM MAP  PLOTS         #######################
+###################################################################
 e <- expand.grid(lon, lat, time) %>%
-  rename(lon = Var1, lat = Var2, time = Var3)
+  dplyr::rename(lon = Var1, lat = Var2, time = Var3)
 
 GOM_observations_map <- observations %>%  
   dplyr::select(SiteName,lon, lat, mean_GOM_corrected) %>%
-  group_by(SiteName, lon, lat) %>%
-  summarise(pollutant = (mean(mean_GOM_corrected, na.rm = TRUE))) %>%  # + mean(mean_PBM, na.rm = TRUE)
+  dplyr::group_by(SiteName, lon, lat) %>%
+  dplyr::summarise(pollutant = (mean(mean_GOM_corrected, na.rm = TRUE))) %>%  # + mean(mean_PBM, na.rm = TRUE)
   ungroup() %>%
   mutate(type = "measurements") %>%
   dplyr::select(-SiteName)
 GOM_simulations_map <- mutate(e, pollutant = as.vector(GOM_raw)) %>%
-  group_by(lon, lat) %>%
-  summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
+  dplyr::group_by(lon, lat) %>%
+  dplyr::summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
   mutate(type = "model",
          pollutant = pollutant * (unit_equation)) 
 
 RM_raw <- GOM_raw + PBM_raw
 RM_observations_map <- observations %>%
   dplyr::select(SiteName,lon, lat, mean_RM_corrected) %>%
-  group_by(SiteName, lon, lat) %>%
-  summarise(pollutant = (mean(mean_RM_corrected, na.rm = TRUE))) %>%  # + mean(mean_PBM, na.rm = TRUE)
+  dplyr::group_by(SiteName, lon, lat) %>%
+  dplyr::summarise(pollutant = (mean(mean_RM_corrected, na.rm = TRUE))) %>%  # + mean(mean_PBM, na.rm = TRUE)
   ungroup() %>%
   mutate(type = "measurements") %>%
   dplyr::select(-SiteName)
 RM_simulations_map <- mutate(e, pollutant = as.vector(RM_raw)) %>%
-  group_by(lon, lat) %>%
-  summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
+  dplyr::group_by(lon, lat) %>%
+  dplyr::summarise(pollutant = (mean(pollutant, na.rm = TRUE))) %>%
   mutate(type = "model",
          pollutant = pollutant * (unit_equation)) 
 
