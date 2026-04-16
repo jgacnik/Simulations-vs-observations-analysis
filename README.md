@@ -1,4 +1,4 @@
-# Simulations vs observations analysis RM
+# Simulations vs observations analysis for atmospheric reactive mercury (RM)
 Data analysis and visualization of atmospheric reactive mercury (RM) data, obtained from observation stations and from MCHgMAP modelling ensemble. The results obtained using this analysis are presented in Gačnik et al. (_under review_), "Atmospheric reactive mercury: Bias-corrected observations and modelling". Different types of data analysis and visualizations used here include: 
 - bias correction model for RM observations
 - comparison of modeled and observed atmospheric RM values
