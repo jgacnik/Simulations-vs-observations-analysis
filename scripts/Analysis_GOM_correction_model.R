@@ -8,10 +8,10 @@
 #################################################################################
 # Define paths, filenames, and parameters needed for analysis
 #################################################################################
-path_scripts <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/scripts"
-path_data <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/data"
-path_figures <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/figures"
-path_tables <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/tables"
+path_scripts <- "scripts"
+path_data <- "data"
+path_figures <- "figures"
+path_tables <- "tables"
 
 data_filename_biases <- "Supplementary_datasets.xlsx"
 
@@ -19,9 +19,8 @@ data_filename_biases <- "Supplementary_datasets.xlsx"
 required_packages <- c("tidyverse", "readxl", "ggpubr")
 install.packages(setdiff(required_packages, rownames(installed.packages())), dependencies = TRUE, repos = "https://cloud.r-project.org")
 
-# Load required packages, set the directory where scripts are located and read functions
+# Load required packages
 lapply(c("tidyverse", "readxl", "ggpubr"), require, character.only = TRUE)
-setwd(path_scripts)
 
 # Data reading
 data_biases <- read_xlsx(path = file.path(path_data, data_filename_biases), sheet = "GOM bias data")

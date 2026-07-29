@@ -8,21 +8,20 @@
 #################################################################################
 # Define paths, filenames, and parameters needed for analysis
 #################################################################################
-path_scripts <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/scripts"
-path_data <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/data"
-path_figures <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/figures"
-path_tables <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/tables"
+path_scripts <- "scripts"
+path_data <- "data"
+path_figures <- "figures"
+path_tables <- "tables"
 
-HYSPLIT_filename_1 <- "Mauna_Loa_HYS_df_2012.rds"
-HYSPLIT_filename_2 <- "Mauna_Loa_HYS_df_2019.rds"
+HYSPLIT_filename_1 <- "Mauna_Loa_HYSPLIT_df_2012.rds"
+HYSPLIT_filename_2 <- "Mauna_Loa_HYSPLIT_df_2019.rds"
 
 # Install required packages (DO THIS STEP ONLY THE FIRST TIME)
 required_packages <- c("tidyverse", "cowplot")
 install.packages(setdiff(required_packages, rownames(installed.packages())), dependencies = TRUE, repos = "https://cloud.r-project.org")
 
-# Load required packages, set the directory where scripts are located
+# Load required packages
 lapply(c("tidyverse", "cowplot"), require, character.only = TRUE)
-setwd(path_scripts)
 
 # ---- Hour-into-the-past vs. back-trajectory elevation ----
 # Shows that August 2012 trajectories more often touched the upper troposphere (UT)
@@ -77,3 +76,17 @@ png(paste0(path_figures, "/HYSPLIT_elevation_vs_hours_back.png"), width = 177, h
 print(p_merged)
 dev.off()
 
+emep_data <- traj_elevation %>%
+  group_by(year) %>%
+  summarise(max_trajectories = max(frac_UT), .groups = "drop")
+
+emep_plot <- ggplot(emep_data, aes(x = year, y = max_trajectories, fill = year)) +
+  geom_col(color = NA) +
+  scale_fill_manual(values = c("August 2012" = "#E07B39", "August 2019" = "#3A7DC9")) +
+  scale_y_continuous(name = "Trajectories reaching upper troposphere [%]") +
+  theme_bw() +
+  theme(legend.title = element_blank(),
+        legend.position = "none",
+        axis.title.x = element_blank())
+
+emep_plot

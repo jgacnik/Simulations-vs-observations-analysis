@@ -8,13 +8,13 @@
 #################################################################################
 # Define paths, filenames, and parameters needed for analysis
 #################################################################################
-path_scripts <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/scripts"
-path_data <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/data"
-path_figures <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/figures"
-path_tables <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/tables"
-path_polygons_shapefile <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/geia(1x1).shp"
-path_rivers_shapefile <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/MajorRivers.shp"
-path_IPCC_shapefile <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/shapes/IPCC-WGI-reference-regions-v4.shp"
+path_scripts <- "scripts"
+path_data <- "data"
+path_figures <- "figures"
+path_tables <- "tables"
+path_polygons_shapefile <- file.path("shapes", "geia(1x1).shp")
+path_rivers_shapefile <- file.path("shapes", "MajorRivers.shp")
+path_IPCC_shapefile <- file.path("shapes", "IPCC-WGI-reference-regions-v4.shp")
 
 model_filenames <- c(
   "1" = "BASE_mean_vmrhg2_2010-2020.nc", # This should be mean GOM ensemble filename
@@ -44,7 +44,7 @@ path_measurements_rm <- file.path(path_data, measurements_filename)
 path_matched         <- file.path(path_data, matched_filename)
 
 # Install required packages, if they are missing (DO THIS STEP ONLY THE FIRST TIME)
-required_packages <- c("readxl", "data.table", "RANN", "tidyverse", "rlang", "rnaturalearth", "rnaturalearthdata", "devtools", "sf", "ncdf4", "magick", "lwgeom", "knitr")
+required_packages <- c("readxl", "data.table", "RANN", "tidyverse", "rnaturalearth", "rnaturalearthdata", "devtools", "sf", "ncdf4", "knitr")
 install.packages(setdiff(required_packages, rownames(installed.packages())), dependencies = TRUE, repos = "https://cloud.r-project.org")
 lapply(c("devtools"),require, character.only = TRUE)
 if (!requireNamespace("rnaturalearthhires", quietly = TRUE)) {
@@ -52,11 +52,10 @@ if (!requireNamespace("rnaturalearthhires", quietly = TRUE)) {
 }
 
 # Load required packages and functions for the current session
-lapply(c("readxl", "data.table", "RColorBrewer", "RANN", "tidyverse", "rlang","rnaturalearth", "rnaturalearthdata", "rnaturalearthhires", "devtools", "sf","ncdf4", "magick", "knitr"), require, character.only = TRUE)
+lapply(c("readxl", "data.table", "RANN", "tidyverse", "rnaturalearth", "rnaturalearthdata", "rnaturalearthhires", "devtools", "sf", "ncdf4", "knitr"), require, character.only = TRUE)
 
-# Set the directory where scripts are located and read functions
-setwd(path_scripts)
-source("Functions.R")
+# Read helper functions
+source(file.path(path_scripts, "Functions.R"))
 
 ####################################################################
 # MODEL ENSEMBLE FILE READING 
@@ -663,7 +662,7 @@ IPCC_sf <- read_sf(path_IPCC_shapefile) %>%
 IPCC_labels <- IPCC_sf %>%
   st_point_on_surface()  
 
-# EMEP shapefile for polygons and then MATCH (join) the polygons with model data by the closest neighbor (there are more polygons than data)
+# Shapefile for polygons and then MATCH (join) the polygons with model data by the closest neighbor (there are more polygons than data)
 EMEP_sf <- read_sf(path_polygons_shapefile) %>%
   st_set_crs(4326) %>%
   st_transform(crs = crsROBINSON)

@@ -15,3 +15,13 @@ data/Mauna_Loa_HYS_df_2019.csv
 data/Mauna_Loa_HYS_df_2019.rds
 figures/*.png
 tables/*.csv
+
+# Large local HYSPLIT datasets
+data/Mauna_Loa_HYSPLIT_df_*.csv
+data/Mauna_Loa_HYSPLIT_df_*.rds
+
+# RStudio project files
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata

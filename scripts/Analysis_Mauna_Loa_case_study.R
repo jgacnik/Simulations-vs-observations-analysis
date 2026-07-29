@@ -8,10 +8,10 @@
 #################################################################################
 # Define paths, filenames, and parameters needed for analysis
 #################################################################################
-path_scripts <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/scripts"
-path_data <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/data"
-path_figures <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/figures"
-path_tables <- "C:/Users/gacnik/Desktop/Simulations vs observations analysis/tables"
+path_scripts <- "scripts"
+path_data <- "data"
+path_figures <- "figures"
+path_tables <- "tables"
 
 data_filename_ozone_MLO <- "Mauna_Loa_ozone_2010_2022.csv"
 data_filename_mercury_MLO <- "Mauna_Loa_mercury_2010_2022.csv"
@@ -24,19 +24,18 @@ data_filename_humidity_BEL <- "Beltsville_humidity_2009_2024.txt"
 required_packages <- c("tidyverse", "lubridate", "zoo", "ggcorrplot", "Rlibeemd", "gsignal")
 install.packages(setdiff(required_packages, rownames(installed.packages())), dependencies = TRUE, repos = "https://cloud.r-project.org")
 
-# Load required packages, set the directory where scripts are located and read functions
+# Load required packages and functions
 lapply(c("tidyverse", "lubridate", "zoo", "ggcorrplot", "Rlibeemd", "gsignal"), require, character.only = TRUE)
-setwd(path_scripts)
-source("Functions_Hilbert_Huang_transform.R")
+source(file.path(path_scripts, "Functions_Hilbert_Huang_transform.R"))
 
 # Data Mauna Loa
-data_humidity_MLO <- read.delim(file.path(path_data, data_filename_humidity), sep = "",  na.strings = c("-99", "-999", "-999.9", "-999.90"), header = FALSE) %>% 
+data_humidity_MLO <- read.delim(file.path(path_data, data_filename_humidity_MLO), sep = "",  na.strings = c("-99", "-999", "-999.9", "-999.90"), header = FALSE) %>%
   dplyr::rename("year" = V2, "month" = V3, "day" = V4, "hour" = V5, "pressure" = V9, "temperature" = V10, "relative_humidity" = V13) %>% 
   mutate(absolute_humidity = (6.112 * 2.1674 * relative_humidity * exp((17.67 * temperature) / (240.726 + temperature))) / (273.15 + temperature)) %>% 
   mutate(specific_humidity = (absolute_humidity * 287.05 * (273.15 + temperature)) / (100 * pressure) ) %>% 
   mutate(datetime =  as.POSIXct(paste(year, month, day, hour, sep = "-"), format = "%Y-%m-%d-%H", tz = "UTC"))
 
-data_ozone_MLO <- read.csv(file.path(path_data, data_filename_ozone)) %>%
+data_ozone_MLO <- read.csv(file.path(path_data, data_filename_ozone_MLO)) %>%
   mutate(datetime =  as.POSIXct(datetime_utc, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")) %>% 
   mutate(ozone_ppb = case_when(
     ozone_ppb == 0 ~ NA,
@@ -52,7 +51,7 @@ data_ozone_monthly_MLO <- data_ozone_MLO %>%
   mutate(ozone = if_else(n_obs / n_expected < 0.5, NA_real_, ozone)) %>% 
   dplyr::select(Month, ozone)
 
-data_mercury_MLO <- read.csv(file.path(path_data, data_filename_mercury)) %>%
+data_mercury_MLO <- read.csv(file.path(path_data, data_filename_mercury_MLO)) %>%
   mutate(
     collStart = mdy_hm(collStart),  # Convert to datetime
     collEnd = mdy_hm(collEnd),      # Convert to datetime
@@ -81,8 +80,8 @@ data_mercury_MLO <- read.csv(file.path(path_data, data_filename_mercury)) %>%
   ))
 
 data_all_MLO <- data_mercury_MLO %>%
-  left_join(dplyr::select(data_ozone, datetime, ozone_ppb), by = "datetime") %>% 
-  left_join(dplyr::select(data_humidity, datetime, specific_humidity), by = "datetime") %>% 
+  left_join(dplyr::select(data_ozone_MLO, datetime, ozone_ppb), by = "datetime") %>%
+  left_join(dplyr::select(data_humidity_MLO, datetime, specific_humidity), by = "datetime") %>%
   dplyr::filter(year(datetime) > 2010) %>% 
   mutate(GOM_underestimation_factor = (1.510 + 0.018 * ozone_ppb + 0.096 * specific_humidity)) %>% 
   mutate(GOM_corrected = GOM * GOM_underestimation_factor) %>% 
@@ -95,7 +94,7 @@ data_long_MLO <- data_all_MLO %>%
     TRUE ~ Variable
   )) %>% 
   mutate(Variable = factor(Variable, levels = c("GEM", "GOM", "GOM corrected", "PBM", "Ozone", "Spec. hum.")))
-data_summary_MLO <- data_all %>% 
+data_summary_MLO <- data_all_MLO %>%
   mutate(RM = PBM + GOM,
          RM_corrected = PBM + GOM_corrected) %>% 
   summarise(median_GOM = median(GOM, na.rm = TRUE),
@@ -115,9 +114,9 @@ data_summary_MLO <- data_all %>%
             q3_RM_corrected = quantile(RM_corrected, 0.75, na.rm = TRUE))
 
 # MAUNA LOA high/low GOM months, monthly, quantiles/means
-q10 = quantile(data_all$GOM_corrected, 0.10, na.rm = TRUE)
-q90 = quantile(data_all$GOM_corrected, 0.90, na.rm = TRUE)
-data_monthly <- data_all %>% 
+q10 = quantile(data_all_MLO$GOM_corrected, 0.10, na.rm = TRUE)
+q90 = quantile(data_all_MLO$GOM_corrected, 0.90, na.rm = TRUE)
+data_monthly <- data_all_MLO %>%
   dplyr::mutate(month = floor_date(datetime, unit = "month")) %>% 
   dplyr::group_by(month) %>% 
   dplyr::summarise(GOM_monthly = median(GOM, na.rm = TRUE),
@@ -128,13 +127,13 @@ data_monthly <- data_all %>%
             GOM_corr_q3 = quantile(GOM_corrected, 0.75, na.rm = TRUE),
             under_10 = sum(GOM_corrected < q10, na.rm = TRUE)/ dplyr::n(),
             over_90 = sum(GOM_corrected > q90, na.rm = TRUE)/ dplyr::n())
-q05 = quantile(data_all$GOM, 0.05, na.rm = TRUE)
-aug2019 <- data_all %>% 
+q05 = quantile(data_all_MLO$GOM, 0.05, na.rm = TRUE)
+aug2019 <- data_all_MLO %>%
   dplyr::filter(year(datetime) == 2019 & month(datetime) == 8)
 percent_under_q05 = sum()
 
 # Mauna Loa data, same period as Luippold et al., 2020 (for comparison)
-data_MLO_luippold <- data_all %>% 
+data_MLO_luippold <- data_all_MLO %>%
   dplyr::filter(collStart >= "2018-02-07" & collStart <= "2019-03-06") %>% 
   mutate(RM = PBM + GOM,
          RM_corrected = PBM + GOM_corrected) %>% 
@@ -145,7 +144,7 @@ data_MLO_luippold <- data_all %>%
             RM_corrected_all_SD = sd(RM_corrected, na.rm = TRUE))
 
 # Mauna Loa data, same period as Gustin et al., 2021 (for comparison)
-data_MLO_gustin <- data_all %>% 
+data_MLO_gustin <- data_all_MLO %>%
   dplyr::filter(collStart >= "2019-08-01" & collStart <= "2020-01-02") %>% 
   mutate(RM = PBM + GOM,
          RM_corrected = PBM + GOM_corrected) %>% 
@@ -232,8 +231,8 @@ data_clean_PBM_MLO <- data_all_MLO %>%
   mutate(
     PBM = na.approx(PBM)
   )
-time_vector_MLO <- data_all$datetime
-time_vector_PBM_MLO <- data_all$datetime[1:34312]
+time_vector_MLO <- data_all_MLO$datetime
+time_vector_PBM_MLO <- data_all_MLO$datetime[1:34312]
 
 # HHT & EEMD decomposition Beltsville
 data_clean_BEL <- data_all_BEL %>% 
@@ -248,7 +247,7 @@ data_clean_BEL <- data_all_BEL %>%
   )
 time_vector_BEL <- data_all_BEL$datetime[3:60546]
 
-variables_MLO <- c("GOM", "GOM_corrected", "Specific humidity", "Ozone", "GEM") # PBM will be done separately
+variables_MLO <- c("GOM", "GOM_corrected", "Specific humidity", "Ozone", "GEM") # PBM done separately, a bit shorter time series
 variables_BEL <- c("GOM", "GOM_corrected", "Specific humidity", "Ozone", "GEM", "PBM")
 
 results_decomposition_MLO <- lapply(variables_MLO, function(var) {
@@ -628,8 +627,8 @@ var_labels_MLO <- c(
   "Spec. hum."    = "Spec. hum.\n[g kg\u207b\u00b9]"
 )
 
-p <- ggplot(data = dplyr::filter(data_long_MLO, !is.na(Value))) +
-  geom_line(aes(x = datetime, y = Value), na.rm = TRUE, linewidth = 0.2, color = "grey20") +
+p <- ggplot(data = data_long_MLO) +
+  geom_line(aes(x = datetime, y = Value), linewidth = 0.2, color = "grey20") +
   facet_wrap(~ Variable, scales = "free_y", strip.position = "left", ncol = 1,
              labeller = labeller(Variable = var_labels_MLO)) +
   labs(y = NULL, x = "") +
@@ -649,7 +648,7 @@ p <- ggplot(data = dplyr::filter(data_long_MLO, !is.na(Value))) +
 
 p
 
-png(paste0(path, "/Mauna_Loa_all.png"), width = 170, height = 120, units = "mm", res = 500)
+png(paste0(path_figures, "/Mauna_Loa_all.png"), width = 170, height = 120, units = "mm", res = 500)
 print(p)
 dev.off()
 
@@ -1100,7 +1099,7 @@ p <- ggplot(data = dplyr::filter(data_long_BEL, !is.na(Value))) +
 
 p
 
-png(paste0(path, "/Beltsville_all.png"), width = 170, height = 120, units = "mm", res = 500)
+png(paste0(path_figures, "/Beltsville_all.png"), width = 170, height = 120, units = "mm", res = 500)
 print(p)
 dev.off()
 
