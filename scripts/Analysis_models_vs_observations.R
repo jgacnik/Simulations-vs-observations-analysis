@@ -259,6 +259,7 @@ full_results_summary <- full_results %>%
     TRUE ~ Site_class
   )) %>%
   dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>%  # Filter applied correctly
+  dplyr::filter(!is.na(`observed mean`) & !is.na(`simulated mean`)) %>%  # Paired months only (observed and simulated values both present)
   dplyr::group_by(pollutant) %>%
   dplyr::summarise(
     mean_bias = ((mean(`simulated mean`, na.rm = TRUE) - mean(`observed mean`, na.rm = TRUE)) / mean(`observed mean`, na.rm = TRUE)) * 100,
@@ -362,7 +363,7 @@ period_filtered_results <- dplyr::filter(full_results, SiteID != "HI00") %>%
     "Elkhorn Slough",
     "Birmingham",
     "Grand Bay NERR",
-    "Penascola",
+    "Pensacola",
     "Piney Reservoir",
     "Presque Isle",
     "Beltsville",
@@ -430,20 +431,6 @@ period_filtered_results <- period_filtered_results %>%
   left_join(annotation_df, by = "species") %>%
   left_join(background_df, by = "continent")
 
-full_results_excel <- full_results %>%
-  dplyr::group_by(pollutant) %>%
-  dplyr::summarise(mean_bias = mean(((`simulated mean` - `observed mean`)/`simulated mean`)*100),
-         pearson_corr = cor(`observed mean`, `simulated mean`, method = "pearson", use = "complete.obs"),
-         r_squared = summary(lm(`observed mean` ~ `simulated mean`))$r.squared,
-         mean_simulated = mean(`simulated mean`),
-         mean_observed = mean(`observed mean`),
-         median_simulated = median(`simulated mean`),
-         median_observed = median(`observed mean`)) %>%
-  dplyr::filter(pollutant != "PBM")
-
-# Save the table for full results
-write.csv(full_results_excel, file = file.path(path_tables,"Bias_results.csv"), row.names = FALSE)
-
 # Modelling data grouped by IPCC regions and continents, statistics
 IPCC <- read_sf(path_IPCC_shapefile) %>% 
   st_transform(crs = 4326)
@@ -504,8 +491,6 @@ bias_plot <- ggplot(data = dplyr::filter(full_results_summary, pollutant %in% c(
   annotate(geom = "text", x = 40, y = 10, label = "1:5", size = 3.2) +
   annotate(geom = "text", x = 13, y = 50, label = "5:1", size = 3.2) +
   geom_text(aes(x = 35, y = 57, label = gsub("-", "\u2212", paste0("Bias: ", round(mean_bias, 1), "%"))), size = 8, size.unit = "pt", check_overlap = TRUE) +
-  geom_text(aes(x = 35, y = 51.5, label = gsub("-", "\u2212", paste0("Pearson r: ", round(pearson_corr, 2)))), size = 8, size.unit = "pt", check_overlap = TRUE) +
-  geom_text(aes(x = 35, y = 46, label = gsub("-", "\u2212", paste0("R2: ", round(r_squared, 2)))), size = 8, size.unit = "pt", check_overlap = TRUE) +
   facet_wrap(~ pollutant) +
   scale_x_continuous(limits = c(0, 60), labels = ~sub("-", "\u2212", .x)) + 
   scale_y_continuous(limits = c(0, 60), labels = ~sub("-", "\u2212", .x)) +
@@ -530,9 +515,30 @@ bias_plot <- ggplot(data = dplyr::filter(full_results_summary, pollutant %in% c(
 
 bias_plot
 
-png(paste0(path_figures, "/whole_period_biases_RM.png"), width = 150, height = 130, units = "mm", res = dpi_set)
+png(paste0(path_figures, "/whole_period_biases_RM.png"), width = 120, height = 120, units = "mm", res = dpi_set)
 print(bias_plot)
 dev.off()
+
+# Robustness of corrected-data biases (Section 3.2): constant factor and leave-one-study-out MLR refits
+literature_ambient <- read_xlsx(path = path_measurements_rm, sheet = "GOM bias data") %>% dplyr::filter(Type == "Ambient")
+mlr <- lm(GOM_underestimation_factor ~ Ozone + Specific_humidity, data = literature_ambient)
+evaluation <- GOM_observations_matched %>%
+  left_join(dplyr::select(RM_observations_matched, SiteID, time, mean_RM_simulated), by = c("SiteID", "time")) %>%
+  dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>%
+  mutate(Ozone = O3)
+nmb_paired <- function(obs, sim) { ok <- !is.na(obs) & !is.na(sim); 100 * (mean(sim[ok]) - mean(obs[ok])) / mean(obs[ok]) }
+corrected_bias <- function(factor) {
+  GOM_corr <- ifelse(is.na(evaluation$mean_GOM_corrected), NA, factor * evaluation$mean_GOM)
+  RM_corr <- ifelse(is.na(evaluation$mean_RM_corrected), NA, factor * evaluation$mean_GOM + evaluation$mean_PBM)
+  c(GOM = nmb_paired(GOM_corr, evaluation$mean_GOM_simulated), RM = nmb_paired(RM_corr, evaluation$mean_RM_simulated))
+}
+studies <- unique(na.omit(literature_ambient[, c("Author", "Ozone", "Specific_humidity")])$Author)
+robustness <- rbind(
+  "MLR, all studies" = corrected_bias(predict(mlr, newdata = evaluation)),
+  "Constant factor (mean)" = corrected_bias(mean(literature_ambient$GOM_underestimation_factor)),
+  t(sapply(setNames(studies, paste("MLR without", studies)), function(s)
+    corrected_bias(predict(update(mlr, data = dplyr::filter(literature_ambient, Author != s)), newdata = evaluation)))))
+round(robustness, 1)
 
 # Whole period BARGRAPH
 bargraph_plot <- ggplot() +
