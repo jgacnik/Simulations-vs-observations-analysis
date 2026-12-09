@@ -444,8 +444,7 @@ IPCC_simplified <- read_sf(path_IPCC_shapefile) %>%
 # SLOW STEP, CAN TAKE UP TO 5 MIN
 GOM_by_IPCC_region <- simulated_GOM_mean_df %>%
   st_as_sf(coords = c("lon", "lat"), crs = 4326) %>%
-  st_transform(8857) %>% # Equal Earth
-  st_join(IPCC_fast, join = st_within) %>% 
+  st_join(IPCC, join = st_within) %>% 
   dplyr::group_by(Continent, Type, Name, Acronym) %>%
   dplyr::summarise(mean_GOM = mean(simulated_mean, na.rm = TRUE),
             sd_GOM = sd(simulated_mean, na.rm = TRUE),
@@ -459,8 +458,7 @@ GOM_by_IPCC_region <- simulated_GOM_mean_df %>%
 # SLOW STEP, CAN TAKE UP TO 5 MIN
 RM_by_IPCC_region <- simulated_RM_mean_df %>%
   st_as_sf(coords = c("lon", "lat"), crs = 4326) %>%
-  st_transform(8857) %>% # Equal Earth
-  st_join(IPCC_fast, join = st_within) %>%
+  st_join(IPCC, join = st_within) %>%
   group_by(Continent, Type, Name, Acronym) %>%
   dplyr::summarise(mean_RM = mean(simulated_mean, na.rm = TRUE),
             sd_RM = sd(simulated_mean, na.rm = TRUE),
