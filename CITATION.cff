@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below, together with the article it accompanies."
+title: "Simulations vs observations analysis for atmospheric reactive mercury (RM)"
+type: software
+authors:
+  - family-names: Gačnik
+    given-names: Jan
+    affiliation: "Jožef Stefan Institute"
+    orcid: "https://orcid.org/0000-0003-4453-4576"
+repository-code: "https://github.com/jgacnik/Simulations-vs-observations-analysis"
+abstract: >-
+  R scripts for the data analysis and visualization in Gačnik et al.,
+  "Atmospheric reactive mercury: Bias-corrected observations and modelling"
+  (under review): a humidity- and ozone-based correction model for gaseous
+  oxidized mercury (GOM) observations, a comparison of bias-corrected reactive
+  mercury (RM) observations with the MCHgMAP model ensemble, and case studies
+  of the Mauna Loa and Beltsville sites, including a HYSPLIT back-trajectory
+  analysis for Mauna Loa.
+keywords:
+  - atmospheric mercury
+  - gaseous oxidized mercury
+  - reactive mercury
+  - bias correction
+  - model evaluation
+license: MIT

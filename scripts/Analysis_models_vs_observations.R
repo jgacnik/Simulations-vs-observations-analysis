@@ -25,7 +25,6 @@ model_filenames <- c(
 )
 
 measurements_filename <- "Supplementary_datasets.xlsx"
-matched_filename <- "Observations_matched_sites.csv"
 figure_type <- "png"
 dpi_set <- 300
 custom_breaks_RM <- c(0, 5, 10, 15, 20, 30, 50, 70, 1e6)
@@ -36,12 +35,10 @@ palette_biases_yearly <- c("#67001F", "#B2182B", "#D6604D", "#F4A582", "#FDDBC7"
 palette_biases_period <- c("#f8766d", "#00bfc4")
 
 # Derived paths
-model_ids <- as.integer(names(model_filenames)) %>% sort()
 for (id in names(model_filenames)) {
   assign(paste0("path_model_", id), file.path(path_data, model_filenames[[id]]))
 }
 path_measurements_rm <- file.path(path_data, measurements_filename)
-path_matched         <- file.path(path_data, matched_filename)
 
 # Install required packages, if they are missing (DO THIS STEP ONLY THE FIRST TIME)
 required_packages <- c("readxl", "data.table", "RANN", "tidyverse", "rnaturalearth", "rnaturalearthdata", "devtools", "sf", "ncdf4", "knitr")
@@ -231,26 +228,6 @@ full_results <- GOM_observations_matched %>%
   pivot_wider(names_from = c("stat", "measure"),
               values_from = value,
               names_glue = "{measure} {stat}")
-
-matched_for_filter <- read.csv(file = path_matched) 
-
-matched_unique <- matched_for_filter %>%
-  dplyr::rename(lat = Latitude, lon = Longitude) %>%
-  left_join(GOM_observations_matched %>% dplyr::select(SiteID, SiteName, Site_class), by = "SiteID") %>%
-  distinct()
-
-time_grid <- bind_rows(
-  GOM_observations_matched %>% dplyr::select(SiteID, time),
-  PBM_observations_matched %>% dplyr::select(SiteID, time),
-  RM_observations_matched %>% dplyr::select(SiteID, time)) %>% 
-  mutate(Year = year(time)) %>%
-  mutate(time = as.Date(time)) %>%
-  distinct()
-
-date_site_grid <- bind_rows(
-  time_grid,          # from all time-based datasets
-) %>% distinct() %>%
-  left_join(matched_unique %>% dplyr::select(SiteID, SiteName, lat, lon, Site_class), by = "SiteID")
 
 full_results_summary <- full_results %>%
   mutate(Site_class = case_when(

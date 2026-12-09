@@ -172,7 +172,7 @@ data_humidity_BEL <- read.delim(file.path(path_data, data_filename_humidity_BEL)
   mutate(datetime =  as.POSIXct(paste(year, month, day, hour, sep = "-"), format = "%Y-%m-%d-%H", tz = "UTC"))
 
 data_ozone_BEL <- read.csv(file.path(path_data, data_filename_ozone_BEL)) %>% 
-  dplyr::rename("ozone_ppb" = sample_measurement) %>% 
+  mutate(ozone_ppb = sample_measurement * 1000) %>% # EPA AQS reports ozone in ppm
   mutate(datetime = as.POSIXct(paste(date_gmt, time_gmt), format = "%Y-%m-%d %H:%M", tz = "UTC")) %>% 
   mutate(ozone_ppb = case_when(
     ozone_ppb == 0 ~ NA,
