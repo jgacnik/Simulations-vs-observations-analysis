@@ -41,7 +41,7 @@ for (id in names(model_filenames)) {
 path_measurements_rm <- file.path(path_data, measurements_filename)
 
 # Install required packages, if they are missing (DO THIS STEP ONLY THE FIRST TIME)
-required_packages <- c("readxl", "data.table", "RANN", "tidyverse", "rnaturalearth", "rnaturalearthdata", "devtools", "sf", "ncdf4", "knitr")
+required_packages <- c("readxl", "data.table", "RANN", "tidyverse", "rnaturalearth", "rnaturalearthdata", "devtools", "sf", "ncdf4", "knitr", "cowplot")
 install.packages(setdiff(required_packages, rownames(installed.packages())), dependencies = TRUE, repos = "https://cloud.r-project.org")
 lapply(c("devtools"),require, character.only = TRUE)
 if (!requireNamespace("rnaturalearthhires", quietly = TRUE)) {
@@ -49,7 +49,7 @@ if (!requireNamespace("rnaturalearthhires", quietly = TRUE)) {
 }
 
 # Load required packages and functions for the current session
-lapply(c("readxl", "data.table", "RANN", "tidyverse", "rnaturalearth", "rnaturalearthdata", "rnaturalearthhires", "devtools", "sf", "ncdf4", "knitr"), require, character.only = TRUE)
+lapply(c("readxl", "data.table", "RANN", "tidyverse", "rnaturalearth", "rnaturalearthdata", "rnaturalearthhires", "devtools", "sf", "ncdf4", "knitr", "cowplot"), require, character.only = TRUE)
 
 # Read helper functions
 source(file.path(path_scripts, "Functions.R"))
@@ -528,31 +528,31 @@ bargraph_plot <- ggplot() +
   geom_vline(xintercept = 21.5) +
   geom_vline(xintercept = 23.5) +
   geom_text(data = dplyr::filter(period_filtered_results), aes(x = x_position, y = y_position, label = continent),
-            angle = 90, size = 2.5, check_overlap = TRUE) + 
+            angle = 90, size = 8, size.unit = "pt", check_overlap = TRUE) + 
   scale_color_manual(values = c("#2c7fb8", "#d95f0e")) +
   facet_wrap(~ species, scales = "free_y", nrow = 2) +
   labs(y = expression("Concentration [pg m"^"\u22123"*"]")) +
-  theme(strip.text = element_text(size = 7, face = "bold", margin = margin(0.5, 0.5, 0.5, 0.5, "mm")),
+  theme(strip.text = element_text(size = 8, face = "bold", margin = margin(0.5, 0.5, 0.5, 0.5, "mm")),
         panel.grid.minor.x = element_blank(),
         panel.grid.minor.y = element_blank(),
-        axis.text.x = element_text(angle = 60, size = 7, hjust = 1),
-        axis.text.y = element_text(size = 7),
+        axis.text.x = element_text(angle = 60, size = 8, hjust = 1),
+        axis.text.y = element_text(size = 8),
         axis.title.x = element_blank(),
-        axis.title.y = element_text(size = 8),
+        axis.title.y = element_text(size = 9),
         legend.key = element_blank(),
         legend.key.size = unit(0.5, units = "cm"), 
         legend.key.spacing.x = unit(0.3, "cm"),
-        legend.spacing = unit(1.3, "cm"),
+        legend.spacing = unit(0.8, "cm"),
         legend.title = element_blank(),
-        legend.text = element_text(size = 6.5, colour = "black", margin = margin(l = 0, unit = "cm")),
+        legend.text = element_text(size = 8, colour = "black", margin = margin(l = 0, unit = "cm")),
         legend.margin = margin(b = -0.25, unit = "cm"),
         plot.margin = margin(0, 0.1, 0, 0, "cm"),
         legend.position = "top")
 
 bargraph_plot
 
-png(paste0(path_figures, "/barchart_plot.png"), width = 120, height = 100, units = "mm", res = dpi_set)
-bargraph_plot
+png(paste0(path_figures, "/barchart_plot.png"), width = 140, height = 115, units = "mm", res = 600)
+print(bargraph_plot)
 dev.off()
 
 ###################################################################
@@ -666,8 +666,8 @@ p_map_IPCC <- ggplot() +
 
 p_map_IPCC
 
-png(paste0(path_figures, "/IPCC_map.png"), width = 120, height = 110, units = "mm", res = dpi_set)
-p_map_IPCC
+png(paste0(path_figures, "/IPCC_map.png"), width = 120, height = 110, units = "mm", res = 800)
+print(p_map_IPCC)
 dev.off()
 if (figure_type == "png") {
   knitr::plot_crop(paste0(path_figures, "/IPCC_map.png"))
@@ -675,42 +675,35 @@ if (figure_type == "png") {
 
 p_map_GOM <- ggplot() +
   geom_sf(data = polygons_sf_GOM, aes(fill = bins, color = bins)) +
-  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
-  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
-  geom_sf(data = measurements_sf_GOM, aes(fill = bins), color = "black", size = 2, shape = 21, stroke = 0.6) + 
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.22) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.29) +
+  geom_sf(data = measurements_sf_GOM, aes(fill = bins), color = "black", size = 1.45, shape = 21, stroke = 0.44) + 
   scale_fill_manual(labels = axis_labels_RM, na.value = "white", values = palette_map) +
   scale_color_manual(na.value = "white", values = palette_map) +
-  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.8,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
-        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.85,"cm"), legend.key.height = unit(0.2,"cm"), legend.title = element_text(size = 8, hjust = 0.5), legend.text = element_text(size = 8), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), axis.ticks.length = unit(0, "pt"), panel.background = element_blank(), plot.margin = margin(0, 0, 0, 0)) +
+  coord_sf(expand = FALSE) +
   guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
   labs(fill = expression("GOM concentration [pg m"^-3*"]"))
 
 p_map_GOM
 
-png(paste0(path_figures, "/GOM_ensemble_map.png"), width = 120, height = 110, units = "mm", res = 1500)
-p_map_GOM
-dev.off()
-if (figure_type == "png") {
-  knitr::plot_crop(paste0(path_figures, "/GOM_ensemble_map.png"))
-}
-
 p_map_RM <- ggplot() +
   geom_sf(data = polygons_sf_RM, aes(fill = bins, color = bins)) +
-  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.3) +
-  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.4) +
-  geom_sf(data = measurements_sf_RM, aes(fill = bins), color = "black", size = 2, shape = 21, stroke = 0.6) + 
+  geom_sf(data = rivers_sf, color = "grey30", linewidth = 0.22) +
+  geom_sf(data = world_sf, fill = NA, color = "black", linewidth = 0.29) +
+  geom_sf(data = measurements_sf_RM, aes(fill = bins), color = "black", size = 1.45, shape = 21, stroke = 0.44) + 
   scale_fill_manual(labels = axis_labels_RM, na.value = "white", values = palette_map) +
   scale_color_manual(na.value = "white", values = palette_map) +
-  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.8,"cm"), legend.key.height = unit(0.25,"cm"), legend.title = element_text(size = 7.5, hjust = 0.5), legend.text = element_text(size = 7), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
-        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), panel.background = element_blank()) +
+  theme(legend.direction = "horizontal", legend.position = "bottom", legend.key.width = unit(0.85,"cm"), legend.key.height = unit(0.2,"cm"), legend.title = element_text(size = 8, hjust = 0.5), legend.text = element_text(size = 8), legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0, "pt"),
+        axis.title = element_blank(), axis.text = element_blank(), axis.ticks = element_blank(), axis.ticks.length = unit(0, "pt"), panel.background = element_blank(), plot.margin = margin(0, 0, 0, 0)) +
+  coord_sf(expand = FALSE) +
   guides(fill = guide_colorsteps(title.position = "top"), color = guide_none()) +
   labs(fill = expression("RM concentration [pg m"^-3*"]"))
 
 p_map_RM
 
-png(paste0(path_figures, "/RM_ensemble_map.png"), width = 120, height = 110, units = "mm", res = 1500)
-p_map_RM
+# GOM (top) and RM (bottom) maps in one figure
+png(paste0(path_figures, "/GOM_RM_ensemble_map.png"), width = 88, height = 120, units = "mm", res = 800)
+print(plot_grid(p_map_GOM, NULL, p_map_RM, ncol = 1, rel_heights = c(1, 0.06, 1)))
 dev.off()
-if (figure_type == "png") {
-  knitr::plot_crop(paste0(path_figures, "/RM_ensemble_map.png"))
-}

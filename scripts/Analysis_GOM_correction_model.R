@@ -29,7 +29,8 @@ data_biases_long <- data_biases %>%
   mutate(Variable = case_when(
     Variable == "Specific_humidity" ~ "Specific humidity",
     TRUE ~ Variable
-  ))
+  ),
+  Type = ifelse(Type == "Ambient", "Ambient air", Type))
 
 # Visualization of data, visible lack of correlation for "zero air" data
 p <- ggplot(data_biases_long) +
@@ -42,12 +43,12 @@ p <- ggplot(data_biases_long) +
   labs(x = expression("Ozone concentration [ppb], specific humidity [g kg"^-1*"]"),
        y = expression("GOM underestimation factor")) +
   theme_bw() + 
-  theme(axis.text.x = element_text(size = 7),
-        axis.text.y = element_text(size = 7),
-        axis.title.x = element_text(size = 8),
-        axis.title.y = element_text(size = 8),
+  theme(axis.text.x = element_text(size = 8),
+        axis.text.y = element_text(size = 8),
+        axis.title.x = element_text(size = 9),
+        axis.title.y = element_text(size = 9),
         panel.grid.minor = element_blank(),
-        strip.text = element_text(size = 7, margin = margin(1, 1, 1, 1, unit = "mm")),
+        strip.text = element_text(size = 8, margin = margin(1, 1, 1, 1, unit = "mm")),
         legend.position = "")
 p
 

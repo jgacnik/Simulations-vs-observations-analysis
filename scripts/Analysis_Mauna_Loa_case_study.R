@@ -21,11 +21,11 @@ data_filename_mercury_BEL <- "Beltsville_mercury_2009_2024.csv"
 data_filename_humidity_BEL <- "Beltsville_humidity_2009_2024.txt"
 
 # Install required packages (DO THIS STEP ONLY THE FIRST TIME)
-required_packages <- c("tidyverse", "lubridate", "zoo", "ggcorrplot", "Rlibeemd", "gsignal")
+required_packages <- c("tidyverse", "lubridate", "zoo", "ggcorrplot", "Rlibeemd", "gsignal", "cowplot")
 install.packages(setdiff(required_packages, rownames(installed.packages())), dependencies = TRUE, repos = "https://cloud.r-project.org")
 
 # Load required packages and functions
-lapply(c("tidyverse", "lubridate", "zoo", "ggcorrplot", "Rlibeemd", "gsignal"), require, character.only = TRUE)
+lapply(c("tidyverse", "lubridate", "zoo", "ggcorrplot", "Rlibeemd", "gsignal", "cowplot"), require, character.only = TRUE)
 source(file.path(path_scripts, "Functions_Hilbert_Huang_transform.R"))
 
 # Data Mauna Loa
@@ -319,7 +319,7 @@ png(paste0(path_figures, "/Mauna_Loa_significance_GEM.png"), width = 120, height
 print(p_sig_gem_MLO)
 dev.off()
 
-p_sig_pbm_MLO <- plot_eemd_significance_gg(results_decomposition_MLO[[1]]$significance,
+p_sig_pbm_MLO <- plot_eemd_significance_gg(results_decomposition_PBM_MLO[["PBM"]]$significance,
                                        main = "PBM, 99% CI")
 
 png(paste0(path_figures, "/Mauna_Loa_significance_PBM.png"), width = 120, height = 90, units = "mm", res = 500)
@@ -616,21 +616,69 @@ png(paste0(path_figures, "/Mauna_Loa_PBM&ozone_corr.png"), width = 95, height = 
 print(p_pbm_ozone_MLO)
 dev.off()
 
+# All corrected-data matrices in one figure (values that round to -0.00 are written as 0.00)
+cor_to_long <- function(M, species, driver) {
+  as.data.frame(M) %>%
+    rownames_to_column("row") %>%
+    pivot_longer(-row, names_to = "col", values_to = "r") %>%
+    mutate(Species = species, Driver = driver)
+}
+
+cor_all_MLO <- bind_rows(
+  cor_to_long(cor_matrix_gem_ozone_MLO, "GEM", "Ozone"),
+  cor_to_long(cor_matrix_gem_hum_MLO, "GEM", "Specific humidity"),
+  cor_to_long(cor_matrix_gom_ozone_MLO, "GOM corrected", "Ozone"),
+  cor_to_long(cor_matrix_gom_hum_MLO, "GOM corrected", "Specific humidity"),
+  cor_to_long(cor_matrix_pbm_ozone_MLO, "PBM", "Ozone"),
+  cor_to_long(cor_matrix_pbm_hum_MLO, "PBM", "Specific humidity")) %>%
+  mutate(row = factor(row, levels = paste0("IMF", 14:1)),
+         col = factor(col, levels = paste0("IMF", 1:14)),
+         label = sub("^-0\\.00$", "0.00", sprintf("%.2f", r)))
+
+p_cor_all_MLO <- ggplot(cor_all_MLO, aes(x = col, y = row, fill = r)) +
+  geom_tile(color = "grey92", linewidth = 0.15) +
+  geom_text(aes(label = label), size = 8, size.unit = "pt") +
+  scale_fill_gradient2(limits = c(-1, 1), low = "red2", mid = "white", high = "blue2") +
+  scale_x_discrete(expand = expansion(add = 0.5)) +
+  scale_y_discrete(expand = expansion(add = 0.5)) +
+  facet_grid(Species ~ Driver, scales = "free", space = "free", switch = "y") +
+  labs(x = NULL, y = NULL, fill = NULL) +
+  theme_bw(base_size = 8) +
+  theme(axis.text = element_text(size = 8),
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        strip.text = element_text(size = 10),
+        strip.placement = "outside",
+        strip.background = element_rect(fill = "grey80"),
+        panel.grid = element_blank(),
+        panel.spacing = unit(2, "mm"),
+        legend.position = "bottom",
+        legend.text = element_text(size = 8),
+        legend.key.width = unit(1.2, "cm"),
+        legend.key.height = unit(0.3, "cm"),
+        legend.margin = margin(0, 0, 0, 0),
+        legend.box.spacing = unit(1, "mm"),
+        plot.margin = margin(2, 2, 2, 2))
+
+p_cor_all_MLO
+
+png(paste0(path_figures, "/Mauna_Loa_cross_correlation.png"), width = 177.8, height = 190, units = "mm", res = 600)
+print(p_cor_all_MLO)
+dev.off()
 
 # PLOT
 var_labels_MLO <- c(
-  "GEM"           = "GEM\n[ng m\u207b\u00b3]",
-  "GOM"           = "GOM\n[pg m\u207b\u00b3]",
-  "GOM corrected" = "GOM corrected\n[pg m\u207b\u00b3]",
-  "PBM"           = "PBM\n[pg m\u207b\u00b3]",
-  "Ozone"         = "Ozone\n[ppb]",
-  "Spec. hum."    = "Spec. hum.\n[g kg\u207b\u00b9]"
+  "GEM"           = 'atop("GEM", "[ng m"^-3*"]")',
+  "GOM"           = 'atop("GOM", "[pg m"^-3*"]")',
+  "GOM corrected" = 'atop("GOM corrected", "[pg m"^-3*"]")',
+  "PBM"           = 'atop("PBM", "[pg m"^-3*"]")',
+  "Ozone"         = 'atop("Ozone", "[ppb]")',
+  "Spec. hum."    = 'atop("Spec. hum.", "[g kg"^-1*"]")'
 )
 
 p <- ggplot(data = data_long_MLO) +
   geom_line(aes(x = datetime, y = Value), linewidth = 0.2, color = "grey20") +
   facet_wrap(~ Variable, scales = "free_y", strip.position = "left", ncol = 1,
-             labeller = labeller(Variable = var_labels_MLO)) +
+             labeller = labeller(Variable = as_labeller(var_labels_MLO, label_parsed))) +
   labs(y = NULL, x = "") +
   scale_x_datetime(
     limits = as.POSIXct(c("2011-01-01 00:00:00", "2023-01-01 00:00:00")),
@@ -640,19 +688,29 @@ p <- ggplot(data = data_long_MLO) +
   ) +
   theme_bw() +
   theme(text = element_text(size = 8),
+        axis.text = element_text(size = 8),
         axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1),
         strip.placement = "outside",
-        strip.text.y.left = element_text(angle = 0, size = 7),
+        strip.text.y.left = element_text(angle = 0, size = 8),
         panel.grid.minor.y = element_blank(),
-        strip.text = element_text(margin = margin(0.5, 0.5, 0.5, 0.5, unit = "mm")))
+        strip.text = element_text(size = 8, margin = margin(0.5, 0.5, 0.5, 0.5, unit = "mm")))
 
 p
 
-png(paste0(path_figures, "/Mauna_Loa_all.png"), width = 170, height = 120, units = "mm", res = 500)
+png(paste0(path_figures, "/Mauna_Loa_all.png"), width = 160, height = 130, units = "mm", res = 600)
 print(p)
 dev.off()
 
 # Decomposition plot ALL IMFs
+# y-axis breaks: the widest step that gives at least three labels
+breaks_min3 <- function(limits) {
+  for (step in c(1, 0.5, 0.25, 0.2, 0.1)) {
+    b <- step * seq(ceiling(limits[1] / step - 1e-9), floor(limits[2] / step + 1e-9))
+    if (length(b) >= 3) break
+  }
+  round(b, 2)
+}
+
 p2 <- ggplot() +
   geom_line(data = dplyr::filter(amplitude_df_selected_MLO, !(IMF %in% c("IMF1", "IMF2", "IMF3", "IMF4")) & Variable == "GOM_corrected" & Type == "IMF oscillation"),
             aes(x = time, y = Value, group = Variable), linewidth = 0.2, color = "grey20") +
@@ -662,16 +720,18 @@ p2 <- ggplot() +
     date_labels = "%Y",
     expand = expansion(mult = 0.01, add = 0)
   ) +
-  scale_y_continuous(labels = ~sub("-", "\u2212", .x)) +
+  scale_y_continuous(labels = ~sub("-", "\u2212", .x), breaks = breaks_min3) +
   facet_wrap(~ IMF, ncol = 1, scales = "free_y", strip.position = "right", labeller = label_parsed) +
   theme_bw() +
   theme(text = element_text(size = 8),
+        axis.title = element_text(size = 8),
+        axis.text = element_text(size = 8),
         axis.text.x = element_text(colour = "black", angle = 45, vjust = 1, hjust = 1),
         axis.title.x = element_blank(),
-        strip.text = element_text(margin = margin(0.5, 0.5, 0.5, 0.5, "mm")),
+        strip.text = element_text(size = 8, margin = margin(0.5, 0.5, 0.5, 0.5, "mm")),
         panel.grid.minor.y = element_blank(),
         panel.grid.major.y = element_blank(),
-        plot.margin = unit(c(5.5, 5.5, 5.5, 9.5), "pt"),
+        plot.margin = unit(c(5.5, 3, 5.5, 9.5), "pt"),
         legend.box.spacing = margin(t = 0, r = 0, b = 0, l = 0),
         legend.box.margin = margin(t = 0, r = 0, b = 0, l = 0),
         legend.margin = margin(t = 0, r = 0, b = 0, l = 0),
@@ -685,10 +745,6 @@ p2 <- ggplot() +
   labs(y = expression("GOM oscillation [pg m"^-3*"]"))
 
 p2
-
-png(paste0(path_figures, "/Mauna_Loa_decomposition_GOM.png"), width = 120, height = 150, units = "mm", res = 1500)
-print(p2)
-dev.off()
 
 # Decomposition plot multi-day oscillation
 p_imf <- ggplot() +
@@ -708,7 +764,8 @@ p_imf <- ggplot() +
     date_labels = "%b %d %Y",
     expand = expansion(mult = 0.01, add = 0)
   ) +
-  scale_color_manual(values = c("grey30", "dodgerblue3", "firebrick2")) +
+  scale_color_manual(values = c("grey30", "dodgerblue3", "firebrick2"), labels = ~sub("_", " ", .x)) +
+  guides(color = guide_legend(ncol = 1)) +
   scale_y_continuous(labels = ~sub("-", "\u2212", .x)) +
   facet_wrap(~ IMF, ncol = 1, labeller = label_parsed) +
   theme_bw() +
@@ -720,23 +777,31 @@ p_imf <- ggplot() +
         strip.text = element_text(size = 8, margin = margin(0.5, 0.5, 0.5, 0.5, "mm")),
         panel.grid.minor.y = element_blank(),
         panel.grid.major.y = element_blank(),
-        plot.margin = unit(c(5.5, 5.5, 5.5, 9.5), "pt"),
+        plot.margin = unit(c(5.5, 5.5, 5.5, 5.5), "pt"),
         legend.box.spacing = margin(t = 0, r = 0, b = 0, l = 0),
-        legend.box.margin = margin(t = 0, r = 40, b = 0, l = 0),
+        legend.box.margin = margin(t = 0, r = 0, b = 0, l = 0),
         legend.margin = margin(t = 0, r = 0, b = 0, l = 0),
         legend.text = element_text(size = 8, colour = "black", margin = margin(t = 0, r = 0, b = 0, l = 0.5)),
         legend.key.spacing.x = unit(0.3, units = "cm"), 
         legend.key.width = unit(0.3, units = "cm"),
+        legend.key.height = unit(0.35, units = "cm"),
+        legend.key.spacing.y = unit(0, units = "cm"),
         legend.spacing.x =  unit(1.5, units = "cm"),
         legend.position = "top",
+        legend.justification = "left",
         legend.direction = "horizontal",
         legend.title = element_blank()) +
   labs(y = expression("GOM [pg m"^-3*"], ozone [ppb], spec. hum. [g kg"^-1*"]"))
 
 p_imf
 
-png(paste0(path_figures, "/Mauna_Loa_decomposition_imf5&8.png"), width = 68, height = 120, units = "mm", res = 1500)
-print(p_imf)
+# Both decomposition plots in one figure (a, b)
+p_imf_centred <- plot_grid(NULL, p_imf, NULL, ncol = 1, rel_heights = c(0.14, 0.72, 0.14))
+
+png(paste0(path_figures, "/Mauna_Loa_decomposition.png"), width = 160, height = 180, units = "mm", res = 600)
+print(ggdraw(plot_grid(p2, p_imf_centred, ncol = 2, rel_widths = c(0.63, 0.37))) +
+        draw_label("a", x = 0.015, y = 0.985, size = 14, fontface = "bold") +
+        draw_label("b", x = 0.655, y = 0.875, size = 14, fontface = "bold"))
 dev.off()
 
 ##############################################################################
@@ -780,7 +845,7 @@ png(paste0(path_figures, "/Beltsville_significance_GEM.png"), width = 120, heigh
 print(p_sig_gem_BEL)
 dev.off()
 
-p_sig_pbm_BEL <- plot_eemd_significance_gg(results_decomposition_BEL[[1]]$significance,
+p_sig_pbm_BEL <- plot_eemd_significance_gg(results_decomposition_BEL[["PBM"]]$significance,
                                            main = "PBM, 99% CI")
 
 png(paste0(path_figures, "/Beltsville_significance_PBM.png"), width = 120, height = 90, units = "mm", res = 500)
@@ -789,16 +854,6 @@ dev.off()
 
 # Combine all summaries into one big table
 full_summary_BEL <- results_decomposition_BEL %>%
-  lapply(`[[`, "summary") %>%
-  bind_rows() %>%
-  dplyr::select(Variable, IMF, Dominant_Period,
-                any_of(c("p_value", "Peaks", "Tbar", "Ebar", "df", "E_low", "E_high", "Significant")),
-                everything(),
-                -any_of("Energy")) %>%
-  mutate(Dominant_Period = Dominant_Period/12) %>%  # TO GET DAYS
-  mutate(across(where(is.numeric), ~ round(.x, 2)))
-
-full_summary_PBM_BEL <- results_decomposition_PBM_BEL %>%
   lapply(`[[`, "summary") %>%
   bind_rows() %>%
   dplyr::select(Variable, IMF, Dominant_Period,
@@ -1070,18 +1125,18 @@ dev.off()
 
 # PLOT
 var_labels_BEL <- c(
-  "GEM"           = "GEM\n[ng m\u207b\u00b3]",
-  "GOM"           = "GOM\n[pg m\u207b\u00b3]",
-  "GOM corrected" = "GOM corrected\n[pg m\u207b\u00b3]",
-  "PBM"           = "PBM\n[pg m\u207b\u00b3]",
-  "Ozone"         = "Ozone\n[ppb]",
-  "Spec. hum."    = "Spec. hum.\n[g kg\u207b\u00b9]"
+  "GEM"               = 'atop("GEM", "[ng m"^-3*"]")',
+  "GOM"               = 'atop("GOM", "[pg m"^-3*"]")',
+  "GOM_corrected"     = 'atop("GOM corrected", "[pg m"^-3*"]")',
+  "PBM"               = 'atop("PBM", "[pg m"^-3*"]")',
+  "Ozone"             = 'atop("Ozone", "[ppb]")',
+  "Specific humidity" = 'atop("Spec. hum.", "[g kg"^-1*"]")'
 )
 
 p <- ggplot(data = dplyr::filter(data_long_BEL, !is.na(Value))) +
   geom_line(aes(x = datetime, y = Value), na.rm = TRUE, linewidth = 0.2, color = "grey20") +
   facet_wrap(~ Variable, scales = "free_y", strip.position = "left", ncol = 1,
-             labeller = labeller(Variable = var_labels_BEL)) +
+             labeller = labeller(Variable = as_labeller(var_labels_BEL, label_parsed))) +
   labs(y = NULL, x = "") +
   scale_x_datetime(
     limits = as.POSIXct(c("2011-01-01 00:00:00", "2023-01-01 00:00:00")),
@@ -1137,7 +1192,7 @@ p2 <- ggplot() +
 
 p2
 
-png(paste0(path, "/Beltsville_decomposition_GOM.png"), width = 120, height = 150, units = "mm", res = 1500)
+png(paste0(path_figures, "/Beltsville_decomposition_GOM.png"), width = 120, height = 150, units = "mm", res = 1500)
 print(p2)
 dev.off()
 
@@ -1186,7 +1241,7 @@ p_imf <- ggplot() +
 
 p_imf
 
-png(paste0(path, "/Beltsville_decomposition_imf5&8.png"), width = 68, height = 120, units = "mm", res = 1500)
+png(paste0(path_figures, "/Beltsville_decomposition_imf5&8.png"), width = 68, height = 120, units = "mm", res = 1500)
 print(p_imf)
 dev.off()
 
