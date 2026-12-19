@@ -31,7 +31,7 @@ source(file.path(path_scripts, "Functions_Hilbert_Huang_transform.R"))
 # Data Mauna Loa
 data_humidity_MLO <- read.delim(file.path(path_data, data_filename_humidity_MLO), sep = "",  na.strings = c("-99", "-999", "-999.9", "-999.90"), header = FALSE) %>%
   dplyr::rename("year" = V2, "month" = V3, "day" = V4, "hour" = V5, "pressure" = V9, "temperature" = V10, "relative_humidity" = V13) %>% 
-  mutate(absolute_humidity = (6.112 * 2.1674 * relative_humidity * exp((17.67 * temperature) / (240.726 + temperature))) / (273.15 + temperature)) %>% 
+  mutate(absolute_humidity = (6.112 * 2.1674 * relative_humidity * exp((17.67 * temperature) / (243.5 + temperature))) / (273.15 + temperature)) %>% 
   mutate(specific_humidity = (absolute_humidity * 287.05 * (273.15 + temperature)) / (100 * pressure) ) %>% 
   mutate(datetime =  as.POSIXct(paste(year, month, day, hour, sep = "-"), format = "%Y-%m-%d-%H", tz = "UTC"))
 
@@ -57,7 +57,7 @@ data_mercury_MLO <- read.csv(file.path(path_data, data_filename_mercury_MLO)) %>
     collEnd = mdy_hm(collEnd),      # Convert to datetime
     collStart_UTC = collStart + hours(10),  # Convert to UTC
     collEnd_UTC = collEnd + hours(10),     # Convert to UTC
-    datetime = collStart_UTC + (as.numeric(collEnd_UTC - collStart_UTC) / 2)  # Calculate midpoint
+    datetime = collStart_UTC + (collEnd_UTC - collStart_UTC) / 2  # Calculate midpoint
   ) %>%
   mutate(datetime = round_date(datetime, unit = "hour")) %>%
   mutate(datetime = force_tz(datetime, tz = "UTC")) %>% 
@@ -125,8 +125,8 @@ data_monthly <- data_all_MLO %>%
             GOM_corrected_monthly = median(GOM_corrected, na.rm = TRUE),
             GOM_corr__q1 = quantile(GOM_corrected, 0.25, na.rm = TRUE),
             GOM_corr_q3 = quantile(GOM_corrected, 0.75, na.rm = TRUE),
-            under_10 = sum(GOM_corrected < q10, na.rm = TRUE)/ dplyr::n(),
-            over_90 = sum(GOM_corrected > q90, na.rm = TRUE)/ dplyr::n())
+            under_10 = mean(GOM_corrected < q10, na.rm = TRUE),
+            over_90 = mean(GOM_corrected > q90, na.rm = TRUE))
 q05 = quantile(data_all_MLO$GOM, 0.05, na.rm = TRUE)
 aug2019 <- data_all_MLO %>%
   dplyr::filter(year(datetime) == 2019 & month(datetime) == 8)
@@ -158,16 +158,16 @@ data_humidity_BEL <- read.delim(file.path(path_data, data_filename_humidity_BEL)
   dplyr::filter(Year > 2007) %>% 
   dplyr::select(Year, Month, Day, Hour, temperature, dew_point_temperature, station_level_pressure) %>% 
   dplyr::rename("year" = Year, "month" = Month, "day" = Day, "hour" = Hour, "pressure" = station_level_pressure) %>% 
-  group_by(year, month, day, hour) %>% # There is some duplicated rows with same y/m/d h:h, group and average them out
+  group_by(year, month, day, hour) %>% # Some rows repeat the same date and hour; average them
   summarise(
     temperature = mean(temperature, na.rm = TRUE),
     dew_point_temperature = mean(dew_point_temperature, na.rm = TRUE),
     pressure = mean(pressure, na.rm = TRUE),
     .groups = "drop" # Remove grouping after summarizing
   ) %>%
-  mutate(pressure = na.approx(pressure, rule = 2) * 100) %>% # original data for pressure is in mbar, also fit linear interpolation where missing (small amount)
-  mutate(vapor_pressure = 6.122 * exp((17.67 * dew_point_temperature) / (dew_point_temperature + 243.5)) * 100) %>%
-  mutate(absolute_humidity = (vapor_pressure / (461.5 * (dew_point_temperature + 273.15))) * 1000) %>%
+  mutate(pressure = na.approx(pressure, rule = 2) * 100) %>% # source pressure is in mbar; linearly interpolate the few gaps
+  mutate(vapor_pressure = 6.112 * exp((17.67 * dew_point_temperature) / (dew_point_temperature + 243.5)) * 100) %>%
+  mutate(absolute_humidity = (vapor_pressure / (461.5 * (temperature + 273.15))) * 1000) %>%
   mutate(specific_humidity = (absolute_humidity * (temperature + 273.15) * 287.05) / pressure) %>%  
   mutate(datetime =  as.POSIXct(paste(year, month, day, hour, sep = "-"), format = "%Y-%m-%d-%H", tz = "UTC"))
 
@@ -185,7 +185,7 @@ data_mercury_BEL <- read.csv(file.path(path_data, data_filename_mercury_BEL)) %>
     collEnd = ymd_hm(collEnd),      # Convert to datetime
     collStart_UTC = collStart + hours(5),  # Convert to UTC
     collEnd_UTC = collEnd + hours(5),     # Convert to UTC
-    datetime = collStart_UTC + (as.numeric(collEnd_UTC - collStart_UTC) / 2)  # Calculate midpoint
+    datetime = collStart_UTC + (collEnd_UTC - collStart_UTC) / 2  # Calculate midpoint
   ) %>%
   mutate(datetime = round_date(datetime, unit = "hour")) %>% 
   mutate(GEM = case_when(
@@ -200,7 +200,7 @@ data_mercury_BEL <- read.csv(file.path(path_data, data_filename_mercury_BEL)) %>
     TRUE ~ GOM
   )) %>% 
   mutate(PBM = case_when(
-    #PBM == 0 ~ NA,
+    PBM == 0 ~ NA,
     PBM == -9 ~ NA,
     PBM > 1000 ~ NA,
     TRUE ~ PBM,
@@ -227,16 +227,17 @@ data_clean_MLO <- data_all_MLO %>%
     GEM = na.approx(GEM)
   )
 data_clean_PBM_MLO <- data_all_MLO %>% 
-  slice(1:34312) %>% 
+  dplyr::filter(datetime <= as.POSIXct("2019-12-27 03:00", tz = "UTC")) %>% # PBM record ends here (almost no PBM data afterwards)
   mutate(
     PBM = na.approx(PBM)
   )
 time_vector_MLO <- data_all_MLO$datetime
-time_vector_PBM_MLO <- data_all_MLO$datetime[1:34312]
+time_vector_PBM_MLO <- data_clean_PBM_MLO$datetime
 
 # HHT & EEMD decomposition Beltsville
 data_clean_BEL <- data_all_BEL %>% 
-  slice(3:60546) %>% 
+  dplyr::filter(datetime >= as.POSIXct("2009-01-24 02:00", tz = "UTC"),
+                datetime <= as.POSIXct("2024-12-11 09:00", tz = "UTC")) %>% # trim leading/trailing missing GOM/PBM so na.approx works
   mutate(
     Ozone = na.approx(Ozone),
     `Specific humidity` = na.approx(`Specific humidity`),
@@ -245,7 +246,7 @@ data_clean_BEL <- data_all_BEL %>%
     GEM = na.approx(GEM),
     PBM = na.approx(PBM)
   )
-time_vector_BEL <- data_all_BEL$datetime[3:60546]
+time_vector_BEL <- data_clean_BEL$datetime
 
 variables_MLO <- c("GOM", "GOM_corrected", "Specific humidity", "Ozone", "GEM") # PBM done separately, a bit shorter time series
 variables_BEL <- c("GOM", "GOM_corrected", "Specific humidity", "Ozone", "GEM", "PBM")
@@ -267,6 +268,11 @@ results_decomposition_BEL <- lapply(variables_BEL, function(var) {
   analyze_variable(data_clean_BEL[[var]], var, time_vector_BEL, normalize = TRUE, alpha = 0.01)
 })
 names(results_decomposition_BEL) <- variables_BEL
+
+# Long-term trend of corrected GOM (pg m-3 per year): residual slope in SD units times the SD of the series
+trend_GOM_corrected <- function(res, x, t) coef(lm(res$GOM_corrected$eemd_result[, "Residual"] ~ decimal_date(t)))[[2]] * sd(x)
+print(c(Mauna_Loa = trend_GOM_corrected(results_decomposition_MLO, data_clean_MLO$GOM_corrected, time_vector_MLO),
+        Beltsville = trend_GOM_corrected(results_decomposition_BEL, data_clean_BEL$GOM_corrected, time_vector_BEL)))
 
 ##############################################################################
 # Analysis of Mauna Loa EEMD & HHT results
@@ -326,7 +332,7 @@ png(paste0(path_figures, "/Mauna_Loa_significance_PBM.png"), width = 120, height
 print(p_sig_pbm_MLO)
 dev.off()
 
-# Combine all summaries into one big table
+# Combine all summaries into one table
 full_summary_MLO <- results_decomposition_MLO %>%
   lapply(`[[`, "summary") %>%
   bind_rows() %>%
@@ -334,7 +340,7 @@ full_summary_MLO <- results_decomposition_MLO %>%
          any_of(c("p_value", "Peaks", "Tbar", "Ebar", "df", "E_low", "E_high", "Significant")),
          everything(),
          -any_of("Energy")) %>%
-  mutate(Dominant_Period = Dominant_Period/12) %>%  # TO GET DAYS
+  mutate(Dominant_Period = Dominant_Period/12) %>%  # to days
   mutate(across(where(is.numeric), ~ round(.x, 2)))
 
 full_summary_PBM_MLO <- results_decomposition_PBM_MLO %>%
@@ -344,7 +350,7 @@ full_summary_PBM_MLO <- results_decomposition_PBM_MLO %>%
          any_of(c("p_value", "Peaks", "Tbar", "Ebar", "df", "E_low", "E_high", "Significant")),
          everything(),
          -any_of("Energy")) %>%
-  mutate(Dominant_Period = Dominant_Period/12) %>%  # TO GET DAYS
+  mutate(Dominant_Period = Dominant_Period/12) %>%  # to days
   mutate(across(where(is.numeric), ~ round(.x, 2)))
 
 #write.csv(full_summary, file = "Mauna_Loa_IMF_summary.csv", row.names = FALSE)
@@ -367,7 +373,7 @@ get_imf_timeseries <- function(results, varname, imfs = NULL) {
   df <- df[ , grep("^IMF\\d+$", colnames(df)), drop = FALSE]
   
   if (!is.null(imfs)) {
-    imfs <- gsub(" ", "", imfs)                 # <<< clean requested names too
+    imfs <- gsub(" ", "", imfs)                 # clean requested names too
     imfs <- intersect(imfs, colnames(df))       # only keep those that exist
     df <- df[ , imfs, drop = FALSE]
   }
@@ -383,7 +389,7 @@ get_imf_timeseries <- function(results, varname, time_vector, imfs = NULL) {
   df <- df[ , grep("^IMF\\d+$", colnames(df)), drop = FALSE]
   
   if (!is.null(imfs)) {
-    imfs <- gsub(" ", "", imfs)                 # <<< clean requested names too
+    imfs <- gsub(" ", "", imfs)                 # clean requested names too
     imfs <- intersect(imfs, colnames(df))       # only keep those that exist
     df <- df[ , imfs, drop = FALSE]
   }
@@ -852,7 +858,7 @@ png(paste0(path_figures, "/Beltsville_significance_PBM.png"), width = 120, heigh
 print(p_sig_pbm_BEL)
 dev.off()
 
-# Combine all summaries into one big table
+# Combine all summaries into one table
 full_summary_BEL <- results_decomposition_BEL %>%
   lapply(`[[`, "summary") %>%
   bind_rows() %>%
@@ -860,7 +866,7 @@ full_summary_BEL <- results_decomposition_BEL %>%
                 any_of(c("p_value", "Peaks", "Tbar", "Ebar", "df", "E_low", "E_high", "Significant")),
                 everything(),
                 -any_of("Energy")) %>%
-  mutate(Dominant_Period = Dominant_Period/12) %>%  # TO GET DAYS
+  mutate(Dominant_Period = Dominant_Period/12) %>%  # to days
   mutate(across(where(is.numeric), ~ round(.x, 2)))
 
 #write.csv(full_summary, file = "Beltsville_IMF_summary.csv", row.names = FALSE)
@@ -879,7 +885,7 @@ get_imf_timeseries <- function(results, varname, imfs = NULL) {
   df <- df[ , grep("^IMF\\d+$", colnames(df)), drop = FALSE]
   
   if (!is.null(imfs)) {
-    imfs <- gsub(" ", "", imfs)                 # <<< clean requested names too
+    imfs <- gsub(" ", "", imfs)                 # clean requested names too
     imfs <- intersect(imfs, colnames(df))       # only keep those that exist
     df <- df[ , imfs, drop = FALSE]
   }
@@ -895,7 +901,7 @@ get_imf_timeseries <- function(results, varname, time_vector, imfs = NULL) {
   df <- df[ , grep("^IMF\\d+$", colnames(df)), drop = FALSE]
   
   if (!is.null(imfs)) {
-    imfs <- gsub(" ", "", imfs)                 # <<< clean requested names too
+    imfs <- gsub(" ", "", imfs)                 # clean requested names too
     imfs <- intersect(imfs, colnames(df))       # only keep those that exist
     df <- df[ , imfs, drop = FALSE]
   }
@@ -1245,3 +1251,43 @@ png(paste0(path_figures, "/Beltsville_decomposition_imf5&8.png"), width = 68, he
 print(p_imf)
 dev.off()
 
+
+# Figure S5 panels (Beltsville). The two PNGs were combined into the final figure in Inkscape.
+# Panel a: time series of all variables
+data_S5a <- dplyr::filter(data_long_BEL, !is.na(Value)) %>%
+  dplyr::mutate(Variable = dplyr::recode(Variable, "GOM_corrected" = "Corrected GOM"))
+
+p_S5a <- ggplot(data_S5a) +
+  geom_line(aes(x = datetime, y = Value), linewidth = 0.2, color = "grey20", na.rm = TRUE) +
+  facet_wrap(~ Variable, scales = "free_y", ncol = 1) +
+  scale_x_datetime(date_breaks = "1 year", date_labels = "%Y") +
+  labs(x = NULL, y = expression("GEM [ng m"^-3*"], GOM & PBM [pg m"^-3*"], spec. hum. [g kg"^-1*"], ozone [ppb]")) +
+  theme_bw(base_size = 8) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1),
+        panel.grid.minor.y = element_blank())
+
+png(paste0(path_figures, "/Beltsville_S5_panel_a.png"), width = 139.954, height = 119.9896, units = "mm", res = 600)
+print(p_S5a)
+dev.off()
+
+# Panel b: residual of corrected GOM
+data_S5b <- dplyr::filter(amplitude_df_selected_BEL, Variable == "GOM_corrected", IMF == "Residual", Type == "IMF oscillation") %>%
+  dplyr::mutate(lab = "GOM~residual~-~Beltsville")
+
+p_S5b <- ggplot(data_S5b) +
+  geom_line(aes(x = time, y = Value), linewidth = 0.2) +
+  facet_wrap(~ lab, labeller = label_parsed) +
+  scale_x_datetime(date_breaks = "1 year", date_labels = "%Y", expand = expansion(mult = 0.01)) +
+  scale_y_continuous(breaks = c(-0.2, 0, 0.2), labels = c(expression(-0.2), "0", "0.2")) +
+  labs(x = NULL, y = NULL) +
+  theme_bw(base_size = 8) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor.y = element_blank(),
+        axis.ticks = element_line(linewidth = 0.6),
+        axis.ticks.length = unit(3, "pt"),
+        plot.margin = margin(1, 8, 0, 4, "pt"))
+
+png(paste0(path_figures, "/Beltsville_S5_panel_b.png"), width = 132.969, height = 17.78, units = "mm", res = 600)
+print(p_S5b)
+dev.off()

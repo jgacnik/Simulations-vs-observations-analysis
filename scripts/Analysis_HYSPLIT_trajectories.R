@@ -39,7 +39,7 @@ traj_elevation <- traj_all |>
     mean_pressure = mean(pressure_hPa, na.rm = TRUE),
     q25_pressure  = quantile(pressure_hPa, 0.1, na.rm = TRUE),
     q75_pressure  = quantile(pressure_hPa, 0.9, na.rm = TRUE),
-    frac_UT       = mean(pressure_hPa <= UT_threshold, na.rm = TRUE))
+    frac_UT       = mean(pressure_hPa < UT_threshold, na.rm = TRUE))
 
 p_elev <- ggplot(traj_elevation, aes(x = hours_back, color = year, fill = year)) +
   geom_ribbon(aes(ymin = q25_pressure, ymax = q75_pressure), alpha = 0.2, color = NA) +
@@ -76,17 +76,13 @@ png(paste0(path_figures, "/HYSPLIT_elevation_vs_hours_back.png"), width = 177, h
 print(p_merged)
 dev.off()
 
-emep_data <- traj_elevation %>%
-  group_by(year) %>%
-  summarise(max_trajectories = max(frac_UT), .groups = "drop")
-
-emep_plot <- ggplot(emep_data, aes(x = year, y = max_trajectories, fill = year)) +
-  geom_col(color = NA) +
-  scale_fill_manual(values = c("August 2012" = "#E07B39", "August 2019" = "#3A7DC9")) +
-  scale_y_continuous(name = "Trajectories reaching upper troposphere [%]") +
-  theme_bw() +
-  theme(legend.title = element_blank(),
-        legend.position = "none",
-        axis.title.x = element_blank())
-
-emep_plot
+# Share of unique trajectories that ever went above each pressure threshold (values reported in the manuscript)
+traj_ever_UT <- traj_all |>
+  dplyr::group_by(year = paste("August", year(dateTime_UTC_i)), ID_unique) |>
+  dplyr::summarise(min_pressure = min(pressure_hPa, na.rm = TRUE), .groups = "drop") |>
+  dplyr::group_by(year) |>
+  dplyr::summarise(n_trajectories = dplyr::n(),
+                   pct_450 = 100 * mean(min_pressure < 450),
+                   pct_500 = 100 * mean(min_pressure < 500),
+                   pct_550 = 100 * mean(min_pressure < 550))
+print(traj_ever_UT)

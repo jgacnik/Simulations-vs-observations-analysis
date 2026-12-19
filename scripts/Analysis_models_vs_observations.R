@@ -17,18 +17,18 @@ path_rivers_shapefile <- file.path("shapes", "MajorRivers.shp")
 path_IPCC_shapefile <- file.path("shapes", "IPCC-WGI-reference-regions-v4.shp")
 
 model_filenames <- c(
-  "1" = "BASE_mean_vmrhg2_2010-2020.nc", # This should be mean GOM ensemble filename
-  "2" = "BASE_mean_vmrhgp_2010-2020.nc", # This should be mean PBM ensemble filename
-  "3" = "BASE_std_vmrhg2_2010-2020.nc", # This should be st. dev. GOM ensemble filename
-  "4" = "BASE_std_vmrhgp_2010-2020.nc", # This should be st. dev. PBM ensemble filename
-  "5" = "BASE_std_vmrrm_2010-2020.nc" # This should be st. dev. RM ensemble filename
+  "1" = "BASE_mean_vmrhg2_2010-2020.nc", # ensemble mean GOM
+  "2" = "BASE_mean_vmrhgp_2010-2020.nc", # ensemble mean PBM
+  "3" = "BASE_std_vmrhg2_2010-2020.nc", # ensemble st. dev. GOM
+  "4" = "BASE_std_vmrhgp_2010-2020.nc", # ensemble st. dev. PBM
+  "5" = "BASE_std_vmrrm_2010-2020.nc" # ensemble st. dev. RM
 )
 
 measurements_filename <- "Supplementary_datasets.xlsx"
 figure_type <- "png"
 dpi_set <- 300
 custom_breaks_RM <- c(0, 5, 10, 15, 20, 30, 50, 70, 1e6)
-unit_equation <- 8832793013344000
+unit_equation <- 8832793013344000 # mol/mol to pg/m3: p*M_Hg/(R*T)*1e12 at 273.15 K, 1000 hPa (M_Hg = 200.59 g/mol, R = 8.314)
 map_set <- "coastline"
 palette_map <- c("#bbcafe", "#61b1fe", "#007ff9", "#00ff00", "#ffff00", "#ffbf00", "#ff0000", "#820000")
 palette_biases_yearly <- c("#67001F", "#B2182B", "#D6604D", "#F4A582", "#FDDBC7", "#FFFFFF", "#D1E5F0", "#92C5DE", "#4393C3", "#2166AC", "#053061")
@@ -104,14 +104,14 @@ observation_renamed <- read_xlsx(path = path_measurements_rm, sheet = "RM denude
          std_RM = NA_real_)
 
 observations <- observation_renamed %>% 
-  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument", "Mauna Loa"))) %>%  # MAUNA LOA TAKEN OUT DUE TO ABNORMALLY HIGH VALUES - ELEVATED SITE
+  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument", "Mauna Loa"))) %>%  # Mauna Loa left out: high-altitude site with abnormally high values
   dplyr::rename("lon" = Longitude,
                 "lat" = Latitude)
   
 anova_result <- aov(GOM_underestimation_factor ~ Site_class, data = observation_renamed)
 
 observations_per_sitetype_stats <- observation_renamed %>% 
-  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument"))) %>% # Filter out where 2 instruments
+  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument"))) %>% # keep one instrument where a site had two
   dplyr::group_by(Site_class) %>% 
   dplyr::summarise(n_observations = length(unique(SiteName)),
             median_bias_factor = median(GOM_underestimation_factor, na.rm = TRUE),
@@ -125,7 +125,7 @@ observations_per_sitetype_stats <- observation_renamed %>%
             Q3_GOM_corrected = quantile(mean_GOM_corrected, 0.75, na.rm = TRUE))
 
 observations_per_site_stats <- observation_renamed %>% 
-  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument"))) %>% # Filter out where 2 instruments
+  dplyr::filter(!(SiteName %in% c("Beltsville", "Grand Bay NERR Second Instrument"))) %>% # keep one instrument where a site had two
   mutate(Site_class = case_when(
     Site_class == "R"  ~ "Rural",
     Site_class == "U"  ~ "Urban",
@@ -185,7 +185,7 @@ simulations_GOM <- left_join(simulated_GOM_mean_df, simulated_GOM_std_df)
 simulations_PBM <- left_join(simulated_PBM_mean_df, simulated_PBM_std_df)
 simulations_RM <- left_join(simulated_RM_mean_df, simulated_RM_std_df)
 
-# Match model to observations. !!! CAN TAKE A FEW MINUTES!!!
+# Match model to observations (takes a few minutes)
 GOM_observations_matched <- match_model_to_obs(simulations_GOM, observations, "GOM", include_std = TRUE)
 PBM_observations_matched <- match_model_to_obs(simulations_PBM, observations, "PBM", include_std = TRUE)
 RM_observations_matched <- match_model_to_obs(simulations_RM, observations, "RM", include_std = TRUE)
@@ -235,7 +235,7 @@ full_results_summary <- full_results %>%
     Site_class == "Rural" ~ "Rural/isolated",
     TRUE ~ Site_class
   )) %>%
-  dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>%  # Filter applied correctly
+  dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>%
   dplyr::filter(!is.na(`observed mean`) & !is.na(`simulated mean`)) %>%  # Paired months only (observed and simulated values both present)
   dplyr::group_by(pollutant) %>%
   dplyr::summarise(
@@ -281,7 +281,7 @@ period_filtered_results <- dplyr::filter(full_results, SiteID != "HI00") %>%
          month = month(time)) %>%
   dplyr::group_by(SiteID, SiteName, Site_class, lon, lat, pollutant, year) %>%
   dplyr::summarise(n_months = n_distinct(month), .groups = "drop") %>%
-  dplyr::filter(n_months >= 6 | SiteID == "GB0048R") %>% # TAKE CARE OF THIS FILTER. Here is the number of months with available measurements >=6 filter, EXCEPT FOR EMEP GB SITE
+  dplyr::filter(n_months >= 6 | SiteID == "GB0048R") %>% # Keep site-years with at least 6 months of data (all years kept for the EMEP GB site)
   dplyr::ungroup() %>%
   dplyr::select(-n_months) %>%
   inner_join(
@@ -418,7 +418,7 @@ IPCC_simplified <- read_sf(path_IPCC_shapefile) %>%
   st_transform(8857) %>% # Equal Earth
   st_simplify(dTolerance = 5000)
 
-# SLOW STEP, CAN TAKE UP TO 5 MIN
+# Slow step (up to 5 min)
 GOM_by_IPCC_region <- simulated_GOM_mean_df %>%
   st_as_sf(coords = c("lon", "lat"), crs = 4326) %>%
   st_join(IPCC, join = st_within) %>% 
@@ -432,7 +432,7 @@ GOM_by_IPCC_region <- simulated_GOM_mean_df %>%
   dplyr::filter(!is.na(Acronym)) %>% 
   st_drop_geometry()
 
-# SLOW STEP, CAN TAKE UP TO 5 MIN
+# Slow step (up to 5 min)
 RM_by_IPCC_region <- simulated_RM_mean_df %>%
   st_as_sf(coords = c("lon", "lat"), crs = 4326) %>%
   st_join(IPCC, join = st_within) %>%
@@ -494,23 +494,25 @@ png(paste0(path_figures, "/whole_period_biases_RM.png"), width = 120, height = 1
 print(bias_plot)
 dev.off()
 
-# Robustness of corrected-data biases (Section 3.2): constant factor and leave-one-study-out MLR refits
+# Robustness of corrected-data biases (Section 3.2): constant factor, measured ozone only, and leave-one-study-out MLR refits
 literature_ambient <- read_xlsx(path = path_measurements_rm, sheet = "GOM bias data") %>% dplyr::filter(Type == "Ambient")
 mlr <- lm(GOM_underestimation_factor ~ Ozone + Specific_humidity, data = literature_ambient)
 evaluation <- GOM_observations_matched %>%
   left_join(dplyr::select(RM_observations_matched, SiteID, time, mean_RM_simulated), by = c("SiteID", "time")) %>%
   dplyr::filter(Site_class != "Urban" & SiteID != "HI00") %>%
   mutate(Ozone = O3)
+evaluation_measured_O3 <- dplyr::filter(evaluation, `Ozone source` == "Measured") # drops months with GEOS-Chem ozone
 nmb_paired <- function(obs, sim) { ok <- !is.na(obs) & !is.na(sim); 100 * (mean(sim[ok]) - mean(obs[ok])) / mean(obs[ok]) }
-corrected_bias <- function(factor) {
-  GOM_corr <- ifelse(is.na(evaluation$mean_GOM_corrected), NA, factor * evaluation$mean_GOM)
-  RM_corr <- ifelse(is.na(evaluation$mean_RM_corrected), NA, factor * evaluation$mean_GOM + evaluation$mean_PBM)
-  c(GOM = nmb_paired(GOM_corr, evaluation$mean_GOM_simulated), RM = nmb_paired(RM_corr, evaluation$mean_RM_simulated))
+corrected_bias <- function(factor, data = evaluation) {
+  GOM_corr <- ifelse(is.na(data$mean_GOM_corrected), NA, factor * data$mean_GOM)
+  RM_corr <- ifelse(is.na(data$mean_RM_corrected), NA, factor * data$mean_GOM + data$mean_PBM)
+  c(GOM = nmb_paired(GOM_corr, data$mean_GOM_simulated), RM = nmb_paired(RM_corr, data$mean_RM_simulated))
 }
 studies <- unique(na.omit(literature_ambient[, c("Author", "Ozone", "Specific_humidity")])$Author)
 robustness <- rbind(
   "MLR, all studies" = corrected_bias(predict(mlr, newdata = evaluation)),
   "Constant factor (mean)" = corrected_bias(mean(literature_ambient$GOM_underestimation_factor)),
+  "MLR, measured ozone only" = corrected_bias(predict(mlr, newdata = evaluation_measured_O3), evaluation_measured_O3),
   t(sapply(setNames(studies, paste("MLR without", studies)), function(s)
     corrected_bias(predict(update(mlr, data = dplyr::filter(literature_ambient, Author != s)), newdata = evaluation)))))
 round(robustness, 1)
@@ -607,7 +609,7 @@ if(exists("custom_breaks_RM")){
 binned_data_model_RM <- subset(binned_data_RM, type == "model")
 binned_data_measurements_RM <- subset(binned_data_RM, type == "measurements")
 
-# Define projections (coordingate reference systems) for plotting map
+# Define projections (coordinate reference systems) for plotting map
 crsLONGLAT <- "+proj=longlat +datum=WGS84 +no_defs"
 crsROBINSON <- "+proj=robin +datum=WGS84 +no_defs"
 
@@ -618,11 +620,11 @@ if(map_set[1] == "coastline"){
   world <- ne_countries(scale = "large", returnclass = "sf")
 }
 
-# Trim world map to match the bounding box (IN BASE PROJECTION) of the model output data and then change trimmed world map to Lambert projection
+# Project the world map to Robinson
 world_sf <- world %>%
   st_transform(crs = crsROBINSON)
 
-# Change the dataframe into shapefile object for plotting (needed for geom_sp and ggplot)
+# Change the dataframe into shapefile object for plotting (needed for geom_sf)
 model_sf_GOM <- st_as_sf(binned_data_model_GOM, coords = c("lon", "lat"), crs = 4326) %>%
   st_transform(crs = crsROBINSON)
 measurements_sf_GOM <- st_as_sf(binned_data_measurements_GOM, coords = c("lon", "lat"), crs = 4326) %>%
@@ -633,7 +635,7 @@ model_sf_RM <- st_as_sf(binned_data_model_RM, coords = c("lon", "lat"), crs = 43
 measurements_sf_RM <- st_as_sf(binned_data_measurements_RM, coords = c("lon", "lat"), crs = 4326) %>%
   st_transform(crs = crsROBINSON)
 
-# Rivers shapefile, trim, and projection
+# Rivers shapefile, projected to Robinson
 rivers_sf <- read_sf(path_rivers_shapefile) %>%
   st_transform(crs = crsROBINSON)
 
@@ -643,7 +645,7 @@ IPCC_sf <- read_sf(path_IPCC_shapefile) %>%
 IPCC_labels <- IPCC_sf %>%
   st_point_on_surface()  
 
-# Shapefile for polygons and then MATCH (join) the polygons with model data by the closest neighbor (there are more polygons than data)
+# Grid polygons, joined to the model data by intersection (there are more polygons than data points)
 EMEP_sf <- read_sf(path_polygons_shapefile) %>%
   st_set_crs(4326) %>%
   st_transform(crs = crsROBINSON)
